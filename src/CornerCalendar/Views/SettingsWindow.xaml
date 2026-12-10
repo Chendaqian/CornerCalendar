@@ -361,6 +361,67 @@
                                   FontSize="{DynamicResource FontSizeBody}"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                   Margin="0,0,0,20" />
+
+                        <CheckBox x:Name="TaskbarClockTakeoverCheckBox"
+                                  Content="点击任务栏时钟打开日历"
+                                  FontSize="{DynamicResource FontSizeBody}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  Margin="0,0,0,6" />
+                        <TextBlock Text="接管任务栏时钟的左键点击：点时钟展开/收起本应用日历，系统日历面板不再弹出。通知中心不受影响。"
+                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,16" />
+
+                        <CheckBox x:Name="TaskbarClockReplaceTextCheckBox"
+                                  Content="替换任务栏时钟样式"
+                                  FontSize="{DynamicResource FontSizeBody}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  Margin="0,0,0,6"
+                                  Checked="TaskbarClockReplaceTextCheckBox_Changed"
+                                  Unchecked="TaskbarClockReplaceTextCheckBox_Changed" />
+                        <TextBlock Text="在两行里显示时间与日期（可含秒、星期、农历），跟随系统深浅色；关闭后恢复系统原样。"
+                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,10" />
+
+                        <StackPanel x:Name="TaskbarClockStylePanel"
+                                    Orientation="Horizontal"
+                                    Margin="0,0,0,6">
+                            <CheckBox x:Name="TaskbarClockSecondsCheckBox"
+                                      Content="显示秒"
+                                      FontSize="{DynamicResource FontSizeFootnote}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="0,0,18,0"
+                                      VerticalAlignment="Center" />
+                            <CheckBox x:Name="TaskbarClockWeekdayCheckBox"
+                                      Content="显示星期"
+                                      FontSize="{DynamicResource FontSizeFootnote}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="0,0,18,0"
+                                      VerticalAlignment="Center" />
+                            <CheckBox x:Name="TaskbarClockLunarCheckBox"
+                                      Content="显示农历"
+                                      FontSize="{DynamicResource FontSizeFootnote}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="0,0,18,0"
+                                      VerticalAlignment="Center" />
+                            <TextBlock Text="字号"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+                            <ComboBox x:Name="TaskbarClockFontSizeComboBox"
+                                      Width="64"
+                                      FontSize="{DynamicResource FontSizeFootnote}"
+                                      VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="任务栏时钟由本应用直接注入系统任务栏绘制，不创建覆盖窗口。"
+                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,20" />
                     </StackPanel>
 
                     <!-- 日历 -->

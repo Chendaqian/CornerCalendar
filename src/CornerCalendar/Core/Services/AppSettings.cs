@@ -71,6 +71,27 @@ public class AppSettings
     // 是否在月历左侧显示 ISO 周数
     public bool ShowWeekNumbers { get; set; } = true;
 
+    // 是否接管任务栏时钟左键点击：点击时钟弹出本应用日历，系统日历面板不再弹出
+    public bool TaskbarClockTakeover { get; set; } = true;
+
+    // 是否替换任务栏时钟的显示文本（两行：时间/日期，可含秒、星期、农历）
+    public bool TaskbarClockReplaceText { get; set; } = true;
+
+    // 任务栏时钟第一行是否显示秒
+    public bool TaskbarClockShowSeconds { get; set; } = true;
+
+    // 接管期间为让系统按秒重绘而临时打开的“显示秒”，记录用户原本的值；应用异常退出后用于还原
+    public int? TaskbarClockShowSecondsOriginal { get; set; }
+
+    // 任务栏时钟第一行是否显示星期
+    public bool TaskbarClockShowWeekday { get; set; } = true;
+
+    // 任务栏时钟第二行是否显示农历
+    public bool TaskbarClockShowLunar { get; set; } = true;
+
+    // 任务栏时钟字号（DIP）
+    public int TaskbarClockFontSize { get; set; } = 12;
+
     // 当前选中的托盘跑者（Resources\Runners 下的文件夹名），缺失时回退默认值
     public string RunnerName { get; set; } = RunnerLibrary.DefaultRunnerName;
 

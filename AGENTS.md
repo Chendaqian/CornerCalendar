@@ -15,7 +15,7 @@ CornerCalendar 是 Windows 10/11 上的任务栏日历工具：应用常驻系�
 | CommunityToolkit.Mvvm 8.3.0 | MVVM 基础设施 |
 | Hardcodet.NotifyIcon.Wpf 2.0.1 | 系统托盘图标 |
 | Ical.Net 4.3.1 | ICS 订阅解析 |
-| Win32 / WPF interop | 定位主显示器任务栏、弹出窗口定位 |
+| Win32 / WPF interop | 定位各显示器任务栏、弹出窗口定位 |
 | RunCat365（Apache-2.0）/ RunnerGallery | 托盘跑者动画参考实现与跑者帧资源来源 |
 | Open-Meteo / 公网 IP 定位服务 | 天气与城市定位数据 |
 
@@ -56,7 +56,7 @@ pwsh scripts\Publish-Artifacts.ps1
 .\src\CornerCalendar\bin\Debug\net8.0-windows\win-x64\CornerCalendar.exe
 ```
 
-交付前至少确认：构建 0 错误 0 警告、测试通过；涉及窗口行为时还要在 Windows 上手工检查托盘跑者动画、主面板、设置窗口，以及各显示器系统原生任务栏时钟和控制中心不受影响。
+交付前至少确认：构建 0 错误 0 警告、测试通过；涉及窗口行为时还要在 Windows 上手工检查托盘跑者动画、主面板、设置窗口；涉及任务栏时钟时确认各显示器时钟显示应用的两行文本、任一显示器时钟左键点击在该显示器展开日历面板、关闭交接开关与退出应用后时钟恢复系统原生格式，且通知中心、控制中心不受影响。
 
 ## 版本与发布
 
@@ -75,6 +75,7 @@ pwsh scripts\Publish-Artifacts.ps1
 5. 点击日期格由 `MonthCalendar.DateClicked` 通知主面板，`EventDetailWindow` 显示该日期的日历信息和当天日程。不要重新引入基于鼠标悬浮自动弹出详情的行为。
 6. 所有颜色和字号优先使用 `Themes/Light.xaml`、`Themes/Dark.xaml`、`Themes/FontSizes.xaml` 的资源键；不要在 XAML 中新增无必要的硬编码颜色或字号。
 7. 托盘跑者动画帧速随 CPU 负载动态变化，跑者资源位于 `Resources/Runners`（每个文件夹一个跑者）；不得在任何显示器上创建任务栏时间覆盖窗口，必须保留系统原生任务栏时间和通知中心。
+8. 任务栏时钟接管分两部分，互不依赖、各自有开关。①文字接管（`TaskbarClockTextTakeover`，默认开启）：应用启动时把 `ClockTap.dll` 注入任务栏所属 explorer，DLL 挂钩 `GetTimeFormatEx`/`GetDateFormatEx`，仅替换 `SystemTray.dll` 请求的短时间/短日期，让系统自带 TextBlock 显示两行文本；文本经共享内存 `Local\CornerCalendar.ClockTap` 每秒发布，宿主 5 秒无心跳即回退原生，explorer 重启后服务自动重新注入。不得创建任务栏时间覆盖窗口，不得改写 XAML 元素树或修改系统文件。②点击接管（`TaskbarClockTakeover`）：对所有显示器生效，用 `WH_MOUSE_LL` 判断左键落点，命中任一显示器时钟区域则吞掉并在该显示器任务栏旁切换日历面板（面板按物理像素定位）；时钟区域由 `TaskbarClockHelper` 通过 UI Automation 定位（Win11 `SystemTray.OmniButton` / `SystemTrayIcon`，回退 `TrayClockWClass` 与任务栏几何），带 3 秒缓存与 explorer 重启检测。钩子必须在 `App.OnExit` 释放，文字接管关闭时必须还原系统时钟文本。
 
 ## 数据源限制
 
@@ -95,5 +96,5 @@ pwsh scripts\Publish-Artifacts.ps1
 - `bin/`、`obj/` 和 `release/` 是生成目录，不应提交。
 - `*.ics` 被 gitignore，测试不要把真实订阅样例提交进仓库。
 - 日历缓存、天气缓存、设置和错误日志都位于 `%LOCALAPPDATA%\CornerCalendar\`；天气缓存文件为 `weather-cache.json`。
-- 退出时必须停止跑者动画与 CPU 采样、释放帧图标缓存并移除托盘图标；系统任务栏在所有显示器上保持原生行为。
+- 退出时必须停止跑者动画与 CPU 采样、释放帧图标缓存、解除任务栏时钟接管（卸载鼠标钩子并还原系统时钟文本）并移除托盘图标。
 - 许可证文件是 `LICENSE.txt`，文档为 `README.md` 和 `README_zh.md`。

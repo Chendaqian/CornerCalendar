@@ -14,6 +14,12 @@
   "UpcomingDays": 7,
   "WeekStartDay": "Monday",
   "ShowWeekNumbers": true,
+  "TaskbarClockTakeover": true,
+  "TaskbarClockReplaceText": true,
+  "TaskbarClockShowSeconds": true,
+  "TaskbarClockShowWeekday": true,
+  "TaskbarClockShowLunar": true,
+  "TaskbarClockFontSize": 12,
   "RunnerName": "icosahedron-frames",
   "ShowRunnerInTray": true,
   "WeatherLocations": [

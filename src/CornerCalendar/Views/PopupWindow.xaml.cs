@@ -15,6 +15,9 @@ public partial class PopupWindow : Window
 {
     private readonly CalendarViewModel _calendarViewModel;
     private readonly AppSettings _settings;
+
+    /// <summary>最近一次弹出时的目标显示器（由任务栏点击或托盘点击传入），尺寸变化后按它重新定位。</summary>
+    private nint _targetMonitor;
     private readonly IHistoryTodayService _historyTodayService;
     private EventDetailWindow? _detailWindow;
     private DateTime? _detailDate;
@@ -107,14 +110,15 @@ public partial class PopupWindow : Window
     /// 设置与日历数据在隐藏期间已由 App.RefreshCalendarSettings 同步；
     /// 窗口实例保活复用，打开无重建成本。
     /// </remark>
-    public void ShowPopup()
+    public void ShowPopup(nint monitor = default)
     {
+        _targetMonitor = monitor;
         UpdateSenScheduleButton();
         _ = _calendarViewModel.RefreshForNewDayAsync();
         _dayChangeTimer.Start();
         StartWeatherLoad();
         Show();
-        WindowPositionHelper.PositionNearTaskbar(this);
+        WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
         Activate();
     }
 
@@ -320,7 +324,7 @@ public partial class PopupWindow : Window
     /// </summary>
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        WindowPositionHelper.PositionNearTaskbar(this);
+        WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
     }
 
     /// <summary>

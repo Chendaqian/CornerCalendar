@@ -1,0 +1,299 @@
+using CornerCalendar.Core.Helpers;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace CornerCalendar.Core.Services;
+
+/// <summary>
+/// 任务栏时钟接管服务：把自绘的两行时钟文本注入任务栏，并拦截左键点击打开日历。
+/// </summary>
+/// <remarks>
+/// 文本替换由注入 explorer 的 <c>ClockTap.dll</c> 完成：它挂钩任务栏托盘自身的
+/// GetTimeFormatEx/GetDateFormatEx，把系统两行时钟的格式化结果替换成
+/// <see cref="TaskbarClockTextBuffer"/>（共享内存）里的自定义文本。
+/// 本类只负责组装文本、写共享内存、注入与 explorer 重启后的自愈；不创建任何覆盖窗口。
+/// </remarks>
+public sealed class TaskbarClockService : IDisposable
+{
+    private static readonly TimeSpan TextInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan ShellCheckInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(3);
+
+    private const string ClockTapFileName = "ClockTap.dll";
+
+    private const string ExplorerAdvancedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    private const string ShowSecondsValueName = "ShowSecondsInSystemClock";
+
+    private readonly DispatcherTimer _textTimer;
+    private readonly DispatcherTimer _shellCheckTimer;
+    private readonly DispatcherTimer _clickRefreshTimer;
+
+    private TaskbarClockTextBuffer? _buffer;
+    private TaskbarClockClickInterceptor? _interceptor;
+    private int _injectedProcessId;
+    private bool _lastInjectFailed;
+    private bool _disposed;
+    private int? _originalShowSeconds;
+
+    public TaskbarClockService()
+    {
+        _textTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TextInterval };
+        _textTimer.Tick += OnTextTimerTick;
+
+        _shellCheckTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = ShellCheckInterval };
+        _shellCheckTimer.Tick += OnShellCheckTimerTick;
+
+        _clickRefreshTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = ClickRefreshInterval };
+        _clickRefreshTimer.Tick += OnClickRefreshTimerTick;
+    }
+
+    /// <summary>用户点击任务栏时钟（点击已被吞掉）。</summary>
+    public event EventHandler<TaskbarClockClickEventArgs>? ClockClicked;
+
+    /// <summary>当前是否在拦截点击（同时受设置开关与钩子安装结果影响）。</summary>
+    public bool IsIntercepting => _interceptor?.IsHooked == true && _interceptor.Enabled;
+
+    /// <summary>时钟文本是否已成功注入。</summary>
+    public bool IsTextInjected => _injectedProcessId != 0 && _injectedProcessId == ModuleInjector.GetShellProcessId();
+
+    /// <summary>启动文本替换与点击拦截；已启动时重复调用只刷新设置。</summary>
+    public void Start()
+    {
+        if (_disposed)
+            return;
+
+        _buffer ??= new TaskbarClockTextBuffer();
+        _buffer.EnsureCreated();
+        RestoreOrphanedSystemSeconds();
+
+        if (_interceptor == null)
+        {
+            TaskbarClockClickInterceptor interceptor = new();
+            interceptor.ClockClicked += OnInterceptorClockClicked;
+            _interceptor = interceptor;
+
+            if (!interceptor.Start())
+            {
+                interceptor.Enabled = false;
+                ErrorLog.Write(
+                    "任务栏时钟钩子安装失败",
+                    new InvalidOperationException($"SetWindowsHookEx 失败，Win32Error={Marshal.GetLastWin32Error()}"));
+            }
+            else
+            {
+                _clickRefreshTimer.Start();
+                TaskbarClockHelper.RefreshInBackground();
+            }
+        }
+
+        ApplySettings();
+    }
+
+    /// <summary>设置保存后调用：刷新接管开关、文本内容与样式。</summary>
+    public void ApplySettings()
+    {
+        if (_disposed || _buffer == null)
+            return;
+
+        AppSettings settings = AppSettings.Current;
+
+        if (_interceptor != null)
+            _interceptor.Enabled = settings.TaskbarClockTakeover;
+
+        bool replaceText = settings.TaskbarClockReplaceText;
+        if (replaceText)
+        {
+            _buffer.SetFontSize(settings.TaskbarClockFontSize);
+            PublishClockText();
+            EnsureInjected();
+            _textTimer.Start();
+            _shellCheckTimer.Start();
+        }
+        else
+        {
+            _textTimer.Stop();
+            _shellCheckTimer.Stop();
+        }
+
+        _buffer.SetEnabled(replaceText);
+
+        // 系统只在“显示秒”时每秒重绘时钟；我们接管的是渲染文本，需要它按秒刷新才能让秒数走动。
+        ApplySystemSeconds(replaceText && settings.TaskbarClockShowSeconds);
+
+        if (_interceptor?.Enabled == true)
+            TaskbarClockHelper.RefreshInBackground();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        _textTimer.Stop();
+        _textTimer.Tick -= OnTextTimerTick;
+        _shellCheckTimer.Stop();
+        _shellCheckTimer.Tick -= OnShellCheckTimerTick;
+        _clickRefreshTimer.Stop();
+        _clickRefreshTimer.Tick -= OnClickRefreshTimerTick;
+
+        // 关闭接管：原生侧收到 enabled=0 会直接返回系统原生文本
+        _buffer?.SetEnabled(false);
+        ApplySystemSeconds(false);
+        _buffer?.Dispose();
+        _buffer = null;
+
+        if (_interceptor != null)
+        {
+            _interceptor.ClockClicked -= OnInterceptorClockClicked;
+            _interceptor.Dispose();
+            _interceptor = null;
+        }
+    }
+
+    private void OnTextTimerTick(object? sender, EventArgs e) => PublishClockText();
+
+    private void OnShellCheckTimerTick(object? sender, EventArgs e)
+    {
+        if (AppSettings.Current.TaskbarClockReplaceText)
+            EnsureInjected();
+    }
+
+    private void OnClickRefreshTimerTick(object? sender, EventArgs e)
+    {
+        if (_interceptor?.Enabled == true)
+            TaskbarClockHelper.RefreshInBackground();
+    }
+
+    private void PublishClockText()
+    {
+        TaskbarClockTextBuffer? buffer = _buffer;
+        if (buffer == null)
+            return;
+
+        try
+        {
+            buffer.Publish(TaskbarClockTextComposer.Compose(DateTime.Now, AppSettings.Current));
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("更新任务栏时钟文本", ex);
+        }
+    }
+
+    private void EnsureInjected()
+    {
+        int shellProcessId = ModuleInjector.GetShellProcessId();
+        if (shellProcessId == 0)
+            return;
+
+        if (shellProcessId == _injectedProcessId)
+            return;
+
+        string dllPath = Path.Combine(AppContext.BaseDirectory, ClockTapFileName);
+        if (ModuleInjector.TryInject(shellProcessId, dllPath, out string error))
+        {
+            _injectedProcessId = shellProcessId;
+            _lastInjectFailed = false;
+            Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({shellProcessId})");
+            return;
+        }
+
+        _injectedProcessId = 0;
+        if (!_lastInjectFailed)
+        {
+            _lastInjectFailed = true;
+            ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
+        }
+    }
+
+    /// <summary>
+    /// 开关系统的“显示秒”：接管期间强制打开，让时钟每秒重绘；不再接管时恢复用户原本的设置。
+    /// 原值同时写进设置文件，应用异常退出后下次启动可以还原。
+    /// </summary>
+    private void ApplySystemSeconds(bool enable)
+    {
+        try
+        {
+            AppSettings settings = AppSettings.Current;
+            using RegistryKey? key = Registry.CurrentUser.CreateSubKey(ExplorerAdvancedKey, writable: true);
+            if (key == null)
+                return;
+
+            // -1 表示用户本来就开着“显示秒”，退出时保持不动；其它值是需要还原的原值。
+            if (enable)
+            {
+                if (_originalShowSeconds is null)
+                {
+                    int current = key.GetValue(ShowSecondsValueName) is int value ? value : 0;
+                    int record = current == 1 ? -1 : current;
+                    _originalShowSeconds = record;
+                    if (settings.TaskbarClockShowSecondsOriginal != record)
+                    {
+                        settings.TaskbarClockShowSecondsOriginal = record;
+                        settings.Save();
+                    }
+                }
+
+                if (key.GetValue(ShowSecondsValueName) is not int now || now != 1)
+                    key.SetValue(ShowSecondsValueName, 1, RegistryValueKind.DWord);
+            }
+            else if (_originalShowSeconds is int restore)
+            {
+                if (restore >= 0)
+                    key.SetValue(ShowSecondsValueName, restore, RegistryValueKind.DWord);
+                _originalShowSeconds = null;
+                if (settings.TaskbarClockShowSecondsOriginal is not null)
+                {
+                    settings.TaskbarClockShowSecondsOriginal = null;
+                    settings.Save();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"CornerCalendar: 更新系统时钟秒显示失败: {ex}");
+        }
+    }
+
+    /// <summary>上次异常退出可能把系统“显示秒”留在打开状态，启动时先还原。</summary>
+    private void RestoreOrphanedSystemSeconds()
+    {
+        AppSettings settings = AppSettings.Current;
+        if (settings.TaskbarClockShowSecondsOriginal is not int orphan)
+            return;
+
+        try
+        {
+            using RegistryKey? key = Registry.CurrentUser.CreateSubKey(ExplorerAdvancedKey, writable: true);
+            if (orphan >= 0)
+                key?.SetValue(ShowSecondsValueName, orphan, RegistryValueKind.DWord);
+            settings.TaskbarClockShowSecondsOriginal = null;
+            settings.Save();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"CornerCalendar: 还原系统时钟秒显示失败: {ex}");
+        }
+    }
+
+    private void OnInterceptorClockClicked(object? sender, TaskbarClockClickEventArgs e)
+    {
+        try
+        {
+            ClockClicked?.Invoke(this, e);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"CornerCalendar: 任务栏时钟点击处理失败: {ex}");
+            ErrorLog.Write("任务栏时钟点击", ex);
+        }
+    }
+}
+
+
+

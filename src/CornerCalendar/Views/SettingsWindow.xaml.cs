@@ -237,6 +237,13 @@ public partial class SettingsWindow : Window
         WeekStartSunday.IsChecked = _settings.WeekStartDay == WeekStartDay.Sunday;
         WeekStartMonday.IsChecked = _settings.WeekStartDay == WeekStartDay.Monday;
         ShowWeekNumbersCheckBox.IsChecked = _settings.ShowWeekNumbers;
+        TaskbarClockTakeoverCheckBox.IsChecked = _settings.TaskbarClockTakeover;
+        TaskbarClockReplaceTextCheckBox.IsChecked = _settings.TaskbarClockReplaceText;
+        TaskbarClockSecondsCheckBox.IsChecked = _settings.TaskbarClockShowSeconds;
+        TaskbarClockWeekdayCheckBox.IsChecked = _settings.TaskbarClockShowWeekday;
+        TaskbarClockLunarCheckBox.IsChecked = _settings.TaskbarClockShowLunar;
+        InitializeTaskbarClockFontSizes(_settings.TaskbarClockFontSize);
+        UpdateTaskbarClockStylePanelState();
 
         // 托盘跑者选中回显（缺失时回退默认）
         SelectRunnerCardByName(_settings.RunnerName);
@@ -1523,6 +1530,13 @@ public partial class SettingsWindow : Window
             ? WeekStartDay.Monday
             : WeekStartDay.Sunday;
         _settings.ShowWeekNumbers = ShowWeekNumbersCheckBox.IsChecked == true;
+        _settings.TaskbarClockTakeover = TaskbarClockTakeoverCheckBox.IsChecked == true;
+        _settings.TaskbarClockReplaceText = TaskbarClockReplaceTextCheckBox.IsChecked == true;
+        _settings.TaskbarClockShowSeconds = TaskbarClockSecondsCheckBox.IsChecked == true;
+        _settings.TaskbarClockShowWeekday = TaskbarClockWeekdayCheckBox.IsChecked == true;
+        _settings.TaskbarClockShowLunar = TaskbarClockLunarCheckBox.IsChecked == true;
+        if (TaskbarClockFontSizeComboBox.SelectedItem is int taskbarClockFontSize)
+            _settings.TaskbarClockFontSize = taskbarClockFontSize;
 
         // 托盘跑者
         if (_selectedRunnerCard != null)
@@ -1532,6 +1546,7 @@ public partial class SettingsWindow : Window
         // 持久化
         _settings.Save();
         App.ApplyRunnerSettings();
+        App.ApplyTaskbarClockSettings();
         App.RefreshCalendarSettings();
         App.RefreshWeatherSettings();
 
@@ -1593,9 +1608,43 @@ public partial class SettingsWindow : Window
         WeekStartSunday.IsChecked = defaults.WeekStartDay == WeekStartDay.Sunday;
         WeekStartMonday.IsChecked = defaults.WeekStartDay == WeekStartDay.Monday;
         ShowWeekNumbersCheckBox.IsChecked = defaults.ShowWeekNumbers;
+        TaskbarClockTakeoverCheckBox.IsChecked = defaults.TaskbarClockTakeover;
+        TaskbarClockReplaceTextCheckBox.IsChecked = defaults.TaskbarClockReplaceText;
+        TaskbarClockSecondsCheckBox.IsChecked = defaults.TaskbarClockShowSeconds;
+        TaskbarClockWeekdayCheckBox.IsChecked = defaults.TaskbarClockShowWeekday;
+        TaskbarClockLunarCheckBox.IsChecked = defaults.TaskbarClockShowLunar;
+        InitializeTaskbarClockFontSizes(defaults.TaskbarClockFontSize);
+        UpdateTaskbarClockStylePanelState();
         SelectRunnerCardByName(defaults.RunnerName);
         _showRunnerInTray = defaults.ShowRunnerInTray;
         UpdateRunnerVisibilityButton();
+    }
+
+    private void TaskbarClockReplaceTextCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateTaskbarClockStylePanelState();
+    }
+
+    private void InitializeTaskbarClockFontSizes(int fontSize)
+    {
+        if (TaskbarClockFontSizeComboBox == null)
+            return;
+
+        TaskbarClockFontSizeComboBox.Items.Clear();
+        for (int size = 10; size <= 16; size++)
+            TaskbarClockFontSizeComboBox.Items.Add(size);
+
+        TaskbarClockFontSizeComboBox.SelectedItem = Math.Clamp(fontSize, 10, 16);
+    }
+
+    private void UpdateTaskbarClockStylePanelState()
+    {
+        if (TaskbarClockStylePanel == null || TaskbarClockReplaceTextCheckBox == null)
+            return;
+
+        bool enabled = TaskbarClockReplaceTextCheckBox.IsChecked == true;
+        TaskbarClockStylePanel.IsEnabled = enabled;
+        TaskbarClockStylePanel.Opacity = enabled ? 1.0 : 0.45;
     }
 
     private void ApplyAutoStartup(bool enable)

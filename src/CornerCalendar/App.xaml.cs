@@ -27,6 +27,7 @@ public partial class App : Application
     private CancellationTokenSource? _weatherRefreshCts;
     private CancellationTokenSource? _senOnlineCts;
     private CancellationTokenSource? _commandServerCts;
+    private TaskbarClockService? _taskbarClockService;
     private bool _restartRequested;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -59,6 +60,9 @@ public partial class App : Application
 
         // 左键点击弹出日历
         _trayIcon.TrayLeftMouseDown += (s, args) => TogglePopup();
+
+        // 接管任务栏时钟左键点击：点击时钟展开/收起日历面板（不创建覆盖窗口）
+        StartTaskbarClockService();
 
         // 托盘图标与悬停提示由跑者动画器接管（IconSource 作为默认图标，跑者显示时提示每秒刷新为 CPU 占用）
         _trayIcon.ToolTipText = "CornerCalendar";
@@ -499,8 +503,7 @@ public partial class App : Application
                 if (ReferenceEquals(_popup, popup))
                     _popup = null;
             };
-            popup.Show();
-            WindowPositionHelper.PositionNearTaskbar(popup, monitor);
+            popup.ShowPopup(monitor);
             popup.Activate();
         }
         catch (Exception ex)
@@ -511,10 +514,41 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// 启动任务栏时钟点击接管：只吞掉主显示器时钟的左键点击，再切换日历面板。
+    /// </summary>
+    private void StartTaskbarClockService()
+    {
+        try
+        {
+            _taskbarClockService = new TaskbarClockService();
+            _taskbarClockService.ClockClicked += (_, args) => TogglePopup(args.MonitorHandle);
+            _taskbarClockService.Start();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CornerCalendar: 任务栏时钟接管启动失败: {ex}");
+            CornerCalendar.Core.Helpers.ErrorLog.Write("任务栏时钟接管", ex);
+            _taskbarClockService?.Dispose();
+            _taskbarClockService = null;
+        }
+    }
+
+    /// <summary>
+    /// 设置保存后调用：应用任务栏时钟接管开关。
+    /// </summary>
+    public static void ApplyTaskbarClockSettings()
+    {
+        if (Current is not App app)
+            return;
+
+        app._taskbarClockService?.ApplySettings();
+    }
+
+    /// <summary>
     /// 切换日历面板显示/隐藏。用于托盘跑者点击：未显示则弹出，已显示则隐藏。
     /// 面板窗口保活复用（隐藏不关闭），打开无重建成本，接近系统通知中心手感。
     /// </summary>
-    private void TogglePopup()
+    private void TogglePopup(nint monitor = default)
     {
         try
         {
@@ -527,11 +561,12 @@ public partial class App : Application
             if (_popup.IsVisible)
                 _popup.HidePopup();
             else
-                _popup.ShowPopup();
+                _popup.ShowPopup(monitor);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"CornerCalendar: TogglePopup error: {ex}");
+            CornerCalendar.Core.Helpers.ErrorLog.Write("TogglePopup", ex);
         }
     }
 
@@ -553,6 +588,8 @@ public partial class App : Application
                 _commandServerCts = null;
             }
             ThemeHelper.StopSystemThemeTracking();
+            _taskbarClockService?.Dispose();
+            _taskbarClockService = null;
             _runnerAnimator?.Dispose();
             _runnerAnimator = null;
             _trayIcon?.Dispose();

@@ -37,6 +37,16 @@
     <Page Remove="build-verify\**" />
   </ItemGroup>
 
+  <!-- 任务栏时钟 TAP（由 scripts/build-taskbar-clock-hook.ps1 生成）；缺失时不阻断普通构建 -->
+  <ItemGroup>
+    <None Include="..\TaskbarClockHook\build\ClockTap.dll"
+          Condition="Exists('..\TaskbarClockHook\build\ClockTap.dll')">
+      <Link>ClockTap.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </None>
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.0" />

@@ -33,6 +33,37 @@ public static class LunarCalendarHelper
     };
 
     /// <summary>
+    /// 获取「月名+日期」形式的农历文本（如“冬月初二”），用于任务栏时钟等需要完整农历的场合。
+    /// </summary>
+    public static string GetLunarMonthDayText(DateTime date)
+    {
+        try
+        {
+            if (date < _calendar.MinSupportedDateTime || date > _calendar.MaxSupportedDateTime)
+                return string.Empty;
+
+            int month = _calendar.GetMonth(date);
+            int day = _calendar.GetDayOfMonth(date);
+
+            int leapMonth = _calendar.GetLeapMonth(_calendar.GetYear(date));
+            bool isLeapMonth = leapMonth > 0 && month == leapMonth;
+            int normalMonth = leapMonth > 0 && month >= leapMonth ? month - 1 : month;
+
+            if (normalMonth <= 0 || normalMonth >= _monthNames.Length || day <= 0 || day >= _dayNames.Length)
+                return string.Empty;
+
+            string prefix = isLeapMonth ? "闰" : string.Empty;
+            return day == 1
+                ? prefix + _monthNames[normalMonth]
+                : prefix + _monthNames[normalMonth] + _dayNames[day];
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
     /// 获取指定日期的农历显示文本
     /// </summary>
     public static string GetLunarDateText(DateTime date)
