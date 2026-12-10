@@ -11,10 +11,11 @@ namespace CornerCalendar.Core.Services;
 /// 任务栏时钟接管服务：把自绘的两行时钟文本注入任务栏，并拦截左键点击打开日历。
 /// </summary>
 /// <remarks>
-/// 文本替换由注入 explorer 的 <c>ClockTap.dll</c> 完成：它挂钩任务栏托盘自身的
+/// 文本替换由注入 explorer 的 <c>ClockTap.dll</c> 完成：Windows 11 挂钩任务栏托盘自身的
 /// GetTimeFormatEx/GetDateFormatEx，把系统两行时钟的格式化结果替换成
-/// <see cref="TaskbarClockTextBuffer"/>（共享内存）里的自定义文本。
-/// 本类只负责组装文本、写共享内存、注入与 explorer 重启后的自愈；不创建任何覆盖窗口。
+/// <see cref="TaskbarClockTextBuffer"/>（共享内存）里的自定义文本；Windows 10 子类化
+/// <c>TrayClockWClass</c>，在 WM_PAINT 里按同一份共享内存自绘两行。两条路径都不创建覆盖窗口。
+/// 本类只负责组装文本、写共享内存、注入与 explorer 重启后的自愈。
 /// </remarks>
 public sealed class TaskbarClockService : IDisposable
 {
@@ -56,8 +57,17 @@ public sealed class TaskbarClockService : IDisposable
     /// <summary>当前是否在拦截点击（同时受设置开关与钩子安装结果影响）。</summary>
     public bool IsIntercepting => _interceptor?.IsHooked == true && _interceptor.Enabled;
 
+    /// <summary>
+    /// 文字接管是否可用：ClockTap.dll 在 Windows 11 挂钩 SystemTray.dll 的格式化调用，
+    /// 在 Windows 10 子类化 TrayClockWClass 自绘，两者都支持。
+    /// </summary>
+    public static bool SupportsTextReplacement => WindowsVersion.IsWindows10OrGreater;
+
     /// <summary>时钟文本是否已成功注入。</summary>
-    public bool IsTextInjected => _injectedProcessId != 0 && _injectedProcessId == ModuleInjector.GetShellProcessId();
+    public bool IsTextInjected =>
+        SupportsTextReplacement
+        && _injectedProcessId != 0
+        && _injectedProcessId == ModuleInjector.GetShellProcessId();
 
     /// <summary>启动文本替换与点击拦截；已启动时重复调用只刷新设置。</summary>
     public void Start()
@@ -103,6 +113,7 @@ public sealed class TaskbarClockService : IDisposable
         if (_interceptor != null)
             _interceptor.Enabled = settings.TaskbarClockTakeover;
 
+        // Win10 由 ClockTap.dll 子类化原生时钟窗口自绘，不再需要打开系统“显示秒”。
         bool replaceText = settings.TaskbarClockReplaceText;
         if (replaceText)
         {
@@ -120,8 +131,12 @@ public sealed class TaskbarClockService : IDisposable
 
         _buffer.SetEnabled(replaceText);
 
-        // 系统只在“显示秒”时每秒重绘时钟；我们接管的是渲染文本，需要它按秒刷新才能让秒数走动。
-        ApplySystemSeconds(replaceText && settings.TaskbarClockShowSeconds);
+        // 系统只在“显示秒”时每秒重绘时钟；Win11 接管的是系统 TextBlock 的文本，需要它按秒刷新才能让秒数走动。
+        // Win10 是自己接管 WM_PAINT 并每秒重绘，改注册表既没必要也会污染用户设置。
+        ApplySystemSeconds(
+            replaceText
+            && settings.TaskbarClockShowSeconds
+            && WindowsVersion.IsWindows11OrGreater);
 
         if (_interceptor?.Enabled == true)
             TaskbarClockHelper.RefreshInBackground();

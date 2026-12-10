@@ -75,7 +75,7 @@ pwsh scripts\Publish-Artifacts.ps1
 5. 点击日期格由 `MonthCalendar.DateClicked` 通知主面板，`EventDetailWindow` 显示该日期的日历信息和当天日程。不要重新引入基于鼠标悬浮自动弹出详情的行为。
 6. 所有颜色和字号优先使用 `Themes/Light.xaml`、`Themes/Dark.xaml`、`Themes/FontSizes.xaml` 的资源键；不要在 XAML 中新增无必要的硬编码颜色或字号。
 7. 托盘跑者动画帧速随 CPU 负载动态变化，跑者资源位于 `Resources/Runners`（每个文件夹一个跑者）；不得在任何显示器上创建任务栏时间覆盖窗口，必须保留系统原生任务栏时间和通知中心。
-8. 任务栏时钟接管分两部分，互不依赖、各自有开关。①文字接管（`TaskbarClockTextTakeover`，默认开启）：应用启动时把 `ClockTap.dll` 注入任务栏所属 explorer，DLL 挂钩 `GetTimeFormatEx`/`GetDateFormatEx`，仅替换 `SystemTray.dll` 请求的短时间/短日期，让系统自带 TextBlock 显示两行文本；文本经共享内存 `Local\CornerCalendar.ClockTap` 每秒发布，宿主 5 秒无心跳即回退原生，explorer 重启后服务自动重新注入。不得创建任务栏时间覆盖窗口，不得改写 XAML 元素树或修改系统文件。②点击接管（`TaskbarClockTakeover`）：对所有显示器生效，用 `WH_MOUSE_LL` 判断左键落点，命中任一显示器时钟区域则吞掉并在该显示器任务栏旁切换日历面板（面板按物理像素定位）；时钟区域由 `TaskbarClockHelper` 通过 UI Automation 定位（Win11 `SystemTray.OmniButton` / `SystemTrayIcon`，回退 `TrayClockWClass` 与任务栏几何），带 3 秒缓存与 explorer 重启检测。钩子必须在 `App.OnExit` 释放，文字接管关闭时必须还原系统时钟文本。
+8. 任务栏时钟接管分两部分，互不依赖、各自有开关。①文字接管（`TaskbarClockTextTakeover`，默认开启）：应用启动时把 `ClockTap.dll` 注入任务栏所属 explorer。Windows 11（build 22000+）挂钩 `GetTimeFormatEx`/`GetDateFormatEx`，仅替换 `SystemTray.dll` 请求的短时间/短日期，让系统自带 TextBlock 显示两行文本；Windows 10 没有 `SystemTray.dll`，DLL 改为子类化 `TrayClockWClass`，接管 `WM_PAINT` 按同一份共享内存自绘两行，并按 DPI 调整时钟窗口宽度（右侧锚定、上限内不遮挡托盘图标），关闭或宿主失联时恢复原生绘制与原宽度，explorer 重启时子类化随进程消失。文本经共享内存 `Local\CornerCalendar.ClockTap` 每秒发布，宿主 5 秒无心跳即回退原生，explorer 重启后服务自动重新注入。两条路径都不得创建任务栏时间覆盖窗口，不得改写 XAML 元素树或修改系统文件。②点击接管（`TaskbarClockTakeover`）：对所有显示器生效，用 `WH_MOUSE_LL` 判断左键落点，命中任一显示器时钟区域则吞掉并在该显示器任务栏旁切换日历面板（面板按物理像素定位）；时钟区域由 `TaskbarClockHelper` 通过 UI Automation 定位（Win11 `SystemTray.OmniButton` / `SystemTrayIcon`，回退 `TrayClockWClass` 与任务栏几何），带 3 秒缓存与 explorer 重启检测。钩子必须在 `App.OnExit` 释放，文字接管关闭时必须还原系统时钟文本。
 
 ## 数据源限制
 

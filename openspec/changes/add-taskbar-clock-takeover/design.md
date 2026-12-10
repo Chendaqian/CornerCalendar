@@ -37,6 +37,9 @@ UIA 失败时回退：`TrayClockWClass` 子窗口（Win10）→ 任务栏几何�
 ### D6：DPI 与坐标
 钩子回调里的坐标是物理像素；`GetWindowRect`/`GetMonitorInfo` 在本进程 DPI 感知下可能返回逻辑值。定位时用 `SetThreadDpiAwarenessContext(-4)`（PER_MONITOR_AWARE_V2）包住读取，保证与 UIA 的物理像素一致；命中判定不做额外缩放。
 
+### D7：Windows 10 子类化 TrayClockWClass 自绘
+Windows 10（build < 22000）没有 `SystemTray.dll`，它的时钟是 explorer 自己绘制的 `TrayClockWClass` 子窗口（父窗口 `TrayNotifyWnd`），系统给它的列宽固定。因此 Win10 分支不走格式化 API 挂钩，而是定位主任务栏与 `Shell_SecondaryTrayWnd` 下的 `TrayClockWClass`，用 `SetWindowLongPtrW(GWLP_WNDPROC)` 子类化：`WM_PAINT` 先调用原窗口过程（保留原生背景、深浅色、强调色），再从画好的客户区空白处取一个像素作为背景色，整块重绘并 `DrawTextW` 两行共享内存文本；`WM_TIMER` 每秒重绘并重新测量宽度；宽度按 DPI 与文本宽度做右侧锚定调整（以原宽为下限、原宽 + 120 DIP 为上限），避免农历行被裁剪，又不无限遮挡托盘图标。关闭接管、宿主失联时恢复原生绘制与原宽度，explorer 重启或显式卸载时子类化随进程消失。Win11 的格式化挂钩路径保持不变。
+
 ## Risks / Trade-offs
 
 - 钩子被第三方安全软件拦截 → 点击走系统默认，功能静默失效（已 try/catch + 日志）。

@@ -1,4 +1,4 @@
-// 任务栏时钟文本共享内存布局：宿主进程（CornerCalendar）写入，注入到 explorer 的 XAML 诊断插件读出。
+// 任务栏时钟文本共享内存布局：宿主进程（CornerCalendar）写入，注入到 explorer 的 ClockTap.dll 读出。
 // 字段顺序、类型与 C# 端 TaskbarClockTextBuffer 必须完全一致。
 #pragma once
 

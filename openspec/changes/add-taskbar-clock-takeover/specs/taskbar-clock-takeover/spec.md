@@ -35,9 +35,15 @@
 - **THEN** 这些点击按系统默认行为处理，应用不拦截
 
 ### Requirement: 任务栏时钟文字接管
-系统 SHALL 在文字接管开启时把任务栏时钟显示为两行自定义文本：第一行为时间（可含秒）与星期，第二行为公历日期与农历。实现方式 SHALL 为：向任务栏所属 explorer 进程注入 `ClockTap.dll`，挂钩 `GetTimeFormatEx`/`GetDateFormatEx`，仅当调用方位于 `SystemTray.dll` 且请求的是短时间或短日期时返回应用写入共享内存的文本；其他调用、其他模块 SHALL 原样放行。系统 SHALL 不创建覆盖窗口、不修改任何系统文件、不改写 XAML 元素树。
+系统 SHALL 在文字接管开启时把任务栏时钟显示为两行自定义文本：第一行为时间（可含秒）与星期，第二行为公历日期与农历。实现方式 SHALL 按系统版本分支：Windows 11（build 22000 及以上）向任务栏所属 explorer 进程注入 `ClockTap.dll`，挂钩 `GetTimeFormatEx`/`GetDateFormatEx`，仅当调用方位于 `SystemTray.dll` 且请求的是短时间或短日期时返回应用写入共享内存的文本；Windows 10 向 explorer 注入同一 DLL，子类化 `TrayClockWClass`，接管 `WM_PAINT` 按共享内存文本自绘两行，并按 DPI 与文本宽度右侧锚定调整时钟窗口宽度，关闭或宿主失联时恢复原生绘制与原宽度，explorer 重启或显式卸载时子类化随进程消失。其他调用、其他模块 SHALL 原样放行。系统 SHALL 不创建覆盖窗口、不修改任何系统文件、不改写 XAML 元素树。
 
 依赖 SHALL 可失败降级：注入失败、共享内存不可读或宿主超过 5 秒未更新 SHALL 让时钟显示系统原生文本，且不得导致 explorer 崩溃或挂起。
+
+两条路径 SHALL 在 Windows 10（build 10240 及以上）与 Windows 11 上启用；系统按 build 22000 自动选择实现，设置窗口 SHALL 在两种系统上都允许开启文字接管。
+
+#### Scenario: Windows 10 显示两行自定义文本
+- **WHEN** 应用在 Windows 10 上启动且文字接管开关为开启
+- **THEN** 注入 `ClockTap.dll`，子类化主/副任务栏的 `TrayClockWClass` 并显示与 Win11 相同的两行文本；关闭开关或退出后恢复原生文字与原宽度
 
 #### Scenario: Win11 显示两行自定义文本
 - **WHEN** 应用启动、接管开启且注入成功
