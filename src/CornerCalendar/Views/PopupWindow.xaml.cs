@@ -144,6 +144,7 @@ public partial class PopupWindow : Window
         int count = _weatherLocations.Count;
         WeatherPageText.Text = $"{_weatherIndex + 1}/{count}";
         bool canSwitch = count > 1;
+        WeatherPager.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
         PreviousWeatherButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
         NextWeatherButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
     }

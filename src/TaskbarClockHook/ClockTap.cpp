@@ -213,31 +213,45 @@ namespace
 
     int WINAPI HookGetTimeFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity)
     {
-        if (format == nullptr && CallerIsSystemTray())
+        __try
         {
-            wchar_t timeLine[CLOCKTAP_LINE_CAPACITY] = {};
-            wchar_t dateLine[CLOCKTAP_LINE_CAPACITY] = {};
-            if (ReadSharedLine(timeLine, _countof(timeLine), dateLine, _countof(dateLine)))
+            if (format == nullptr && CallerIsSystemTray())
             {
-                Log(L"GTF-SUB flags=0x%X text=%s", flags, timeLine);
-                return WriteOut(timeLine, out, capacity);
+                wchar_t timeLine[CLOCKTAP_LINE_CAPACITY] = {};
+                wchar_t dateLine[CLOCKTAP_LINE_CAPACITY] = {};
+                if (ReadSharedLine(timeLine, _countof(timeLine), dateLine, _countof(dateLine)))
+                {
+                    Log(L"GTF-SUB flags=0x%X text=%s", flags, timeLine);
+                    return WriteOut(timeLine, out, capacity);
+                }
             }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            Log(L"GTF-EX 0x%X", GetExceptionCode());
         }
         return g_timeFormat(locale, flags, time, format, out, capacity);
     }
 
     int WINAPI HookGetDateFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity, LPCWSTR calendar)
     {
-        // 0x41 = DATE_SHORTDATE | DATE_AUTOLAYOUT，正是任务栏时钟第二行；长日期（0x42，悬停提示等）保持系统行为。
-        if (format == nullptr && flags == 0x41 && CallerIsSystemTray())
+        __try
         {
-            wchar_t timeLine[CLOCKTAP_LINE_CAPACITY] = {};
-            wchar_t dateLine[CLOCKTAP_LINE_CAPACITY] = {};
-            if (ReadSharedLine(timeLine, _countof(timeLine), dateLine, _countof(dateLine)) && dateLine[0] != L'\0')
+            // 0x41 = DATE_SHORTDATE | DATE_AUTOLAYOUT，正是任务栏时钟第二行；长日期（0x42，悬停提示等）保持系统行为。
+            if (format == nullptr && flags == 0x41 && CallerIsSystemTray())
             {
-                Log(L"GDF-SUB flags=0x%X text=%s", flags, dateLine);
-                return WriteOut(dateLine, out, capacity);
+                wchar_t timeLine[CLOCKTAP_LINE_CAPACITY] = {};
+                wchar_t dateLine[CLOCKTAP_LINE_CAPACITY] = {};
+                if (ReadSharedLine(timeLine, _countof(timeLine), dateLine, _countof(dateLine)) && dateLine[0] != L'\0')
+                {
+                    Log(L"GDF-SUB flags=0x%X text=%s", flags, dateLine);
+                    return WriteOut(dateLine, out, capacity);
+                }
             }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            Log(L"GDF-EX 0x%X", GetExceptionCode());
         }
         return g_dateFormat(locale, flags, time, format, out, capacity, calendar);
     }
