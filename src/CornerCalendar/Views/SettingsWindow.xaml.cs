@@ -115,6 +115,13 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
 
+        // Win11 的文本接管只替换格式化结果，系统仍用自己的字号；Win10 自绘才使用该设置。
+        if (WindowsVersion.IsWindows11OrGreater)
+        {
+            TaskbarClockFontSizeComboBox.IsEnabled = false;
+            TaskbarClockFontSizeComboBox.ToolTip = "Windows 11 使用系统任务栏时钟字号";
+        }
+
         SenScheduleCategoryItem.Visibility = SenScheduleFeatureGate.IsUnlocked
             ? Visibility.Visible
             : Visibility.Collapsed;

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -9,9 +10,19 @@ namespace CornerCalendar.Core.Helpers;
 /// </summary>
 public static class WindowPositionHelper
 {
-    private const uint SwpNoSize = 0x0001;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+
+    private enum TaskbarEdge
+    {
+        Bottom,
+        Top,
+        Left,
+        Right
+    }
+
+    // XAML 配置的 MaxHeight 与每次定位临时收缩的值必须分开，否则从矮屏回到高屏后无法恢复。
+    private static readonly ConditionalWeakTable<Window, StrongBox<double>> ConfiguredMaxHeights = new();
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
@@ -99,17 +110,35 @@ public static class WindowPositionHelper
         const double margin = 8;
         const int horizontalMargin = 12;
 
-        // MaxHeight 是 DIP：按目标显示器缩放换算成物理像素再比较
+        // 每次定位先把 MaxHeight 恢复成 XAML 配置值，再按目标显示器重新收缩；
+        // 否则从矮屏切到高屏后会一直沿用上一次算出的矮屏上限。
+        double configuredMaxHeight = GetConfiguredMaxHeight(window);
+        window.MaxHeight = configuredMaxHeight;
+
         double workHeightDips = (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) / scale;
         double maxHeight = workHeightDips - margin;
-        if (window.MaxHeight > 0 && window.MaxHeight < maxHeight)
-            maxHeight = window.MaxHeight; // XAML 中设置的 MaxHeight 更小则尊重它
+        if (configuredMaxHeight > 0 && configuredMaxHeight < maxHeight)
+            maxHeight = configuredMaxHeight;
         window.MaxHeight = maxHeight;
 
-        // 物理尺寸：优先取窗口外框，尚未布局时用布局尺寸按目标缩放换算
+        // 面板可能刚在另一块 DPI 不同的屏幕上显示过；按逻辑尺寸乘目标缩放重算，
+        // 不能复用旧物理矩形，否则跨屏后右/下边缘可能超出工作区。
+        double logicalWidth = window.Width;
+        double logicalHeight = window.Height;
+        if (!double.IsFinite(logicalWidth) || logicalWidth <= 0)
+            logicalWidth = window.ActualWidth;
+        if (!double.IsFinite(logicalHeight) || logicalHeight <= 0)
+            logicalHeight = window.ActualHeight;
+
         int width;
         int height;
-        if (GetWindowRect(hwnd, out RECT native) && native.Right > native.Left && native.Bottom > native.Top)
+        if (double.IsFinite(logicalWidth) && logicalWidth > 0
+            && double.IsFinite(logicalHeight) && logicalHeight > 0)
+        {
+            width = (int)Math.Ceiling(logicalWidth * scale);
+            height = (int)Math.Ceiling(logicalHeight * scale);
+        }
+        else if (GetWindowRect(hwnd, out RECT native) && native.Right > native.Left && native.Bottom > native.Top)
         {
             width = native.Right - native.Left;
             height = native.Bottom - native.Top;
@@ -124,18 +153,73 @@ public static class WindowPositionHelper
         if (width <= 0 || height <= 0)
             return;
 
+        int workWidth = monitorInfo.rcWork.Right - monitorInfo.rcWork.Left;
+        if (width > workWidth)
+            width = workWidth;
+
         int maxHeightPhysical = (int)Math.Round(maxHeight * scale);
         if (maxHeightPhysical > 0 && height > maxHeightPhysical)
             height = maxHeightPhysical;
 
-        int left = monitorInfo.rcWork.Right - width - horizontalMargin;
-        int top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
-        if (left < monitorInfo.rcWork.Left)
-            left = monitorInfo.rcWork.Left + 4;
-        if (top < monitorInfo.rcWork.Top)
-            top = monitorInfo.rcWork.Top;
+        TaskbarEdge edge = DetectTaskbarEdge(monitorInfo);
+        int left;
+        int top;
+        switch (edge)
+        {
+            case TaskbarEdge.Top:
+                left = monitorInfo.rcWork.Right - width - horizontalMargin;
+                top = monitorInfo.rcWork.Top + (int)Math.Round(margin);
+                break;
+            case TaskbarEdge.Left:
+                left = monitorInfo.rcWork.Left + (int)Math.Round(margin);
+                top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
+                break;
+            case TaskbarEdge.Right:
+                left = monitorInfo.rcWork.Right - width - (int)Math.Round(margin);
+                top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
+                break;
+            default:
+                left = monitorInfo.rcWork.Right - width - horizontalMargin;
+                top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
+                break;
+        }
 
-        _ = SetWindowPos(hwnd, nint.Zero, left, top, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        int minLeft = monitorInfo.rcWork.Left + 4;
+        int maxLeft = Math.Max(minLeft, monitorInfo.rcWork.Right - width - 4);
+        int minTop = monitorInfo.rcWork.Top + 4;
+        int maxTop = Math.Max(minTop, monitorInfo.rcWork.Bottom - height - 4);
+        left = Math.Clamp(left, minLeft, maxLeft);
+        top = Math.Clamp(top, minTop, maxTop);
+
+        // 显式传宽高：跨 DPI 后旧物理尺寸不能原样保留，否则会越过工作区边缘。
+        _ = SetWindowPos(hwnd, nint.Zero, left, top, width, height, SwpNoZOrder | SwpNoActivate);
+    }
+
+    private static double GetConfiguredMaxHeight(Window window)
+    {
+        StrongBox<double> box = ConfiguredMaxHeights.GetValue(
+            window,
+            static w => new StrongBox<double>(w.MaxHeight));
+        return box.Value;
+    }
+
+    /// <summary>通过工作区与显示器矩形的差值判断任务栏在哪条边。</summary>
+    private static TaskbarEdge DetectTaskbarEdge(in MONITORINFO info)
+    {
+        int topGap = info.rcWork.Top - info.rcMonitor.Top;
+        int bottomGap = info.rcMonitor.Bottom - info.rcWork.Bottom;
+        int leftGap = info.rcWork.Left - info.rcMonitor.Left;
+        int rightGap = info.rcMonitor.Right - info.rcWork.Right;
+        int maxGap = Math.Max(Math.Max(topGap, bottomGap), Math.Max(leftGap, rightGap));
+        if (maxGap <= 0)
+            return TaskbarEdge.Bottom;
+        if (topGap == maxGap)
+            return TaskbarEdge.Top;
+        if (bottomGap == maxGap)
+            return TaskbarEdge.Bottom;
+        if (leftGap == maxGap)
+            return TaskbarEdge.Left;
+        return TaskbarEdge.Right;
     }
 
     public static void PositionBeside(Window popup, Window anchor)

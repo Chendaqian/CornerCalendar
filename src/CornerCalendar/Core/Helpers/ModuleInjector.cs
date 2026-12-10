@@ -18,6 +18,10 @@ internal static class ModuleInjector
     private const uint MemRelease = 0x8000;
     private const uint PageReadWrite = 0x04;
     private const uint WaitObject0 = 0x00000000;
+    private const uint WaitInfinite = 0xFFFFFFFF;
+
+    /// <summary>超时后仍有注入线程在目标进程里运行的数量，用于避免无限堆积清理任务。</summary>
+    private static int _pendingCleanups;
 
     /// <summary>获取任务栏所属进程（explorer.exe）的进程号；任务栏不存在时返回 0。</summary>
     public static int GetShellProcessId()
@@ -66,6 +70,7 @@ internal static class ModuleInjector
 
         nint remoteBuffer = 0;
         nint remoteThread = 0;
+        bool handedOff = false;
         try
         {
             byte[] pathBytes = System.Text.Encoding.Unicode.GetBytes(dllPath + "\0");
@@ -97,20 +102,27 @@ internal static class ModuleInjector
             }
 
             uint waitResult = WaitForSingleObject(remoteThread, 5000);
-            if (waitResult != WaitObject0)
+            if (waitResult == WaitObject0)
             {
-                error = $"等待注入线程超时，WaitResult={waitResult}";
-                return false;
+                GetExitCodeThread(remoteThread, out uint exitCode);
+                if (exitCode == 0)
+                {
+                    error = "LoadLibraryW 在目标进程内返回 0（模块未加载）";
+                    return false;
+                }
+
+                return true;
             }
 
-            GetExitCodeThread(remoteThread, out uint exitCode);
-            if (exitCode == 0)
-            {
-                error = "LoadLibraryW 在目标进程内返回 0（模块未加载）";
-                return false;
-            }
-
-            return true;
+            // 线程仍可能在使用 remoteBuffer；此时关闭进程句柄或释放缓冲区会让 LoadLibraryW 崩溃。
+            // 把三者交给后台清理，等线程真正退出后再释放。
+            error = $"等待注入线程超时，WaitResult={waitResult}";
+            QueueDeferredCleanup(process, remoteThread, remoteBuffer);
+            handedOff = true;
+            remoteThread = 0;
+            remoteBuffer = 0;
+            process = 0;
+            return false;
         }
         catch (Exception ex)
         {
@@ -120,12 +132,48 @@ internal static class ModuleInjector
         }
         finally
         {
-            if (remoteThread != 0)
-                CloseHandle(remoteThread);
-            if (remoteBuffer != 0)
-                VirtualFreeEx(process, remoteBuffer, 0, MemRelease);
-            CloseHandle(process);
+            if (!handedOff)
+            {
+                if (remoteThread != 0)
+                    CloseHandle(remoteThread);
+                if (remoteBuffer != 0)
+                    VirtualFreeEx(process, remoteBuffer, 0, MemRelease);
+                CloseHandle(process);
+            }
         }
+    }
+
+    /// <summary>
+    /// 远程线程超过等待时间仍未退出时，把进程/线程/缓冲区交给后台，等线程结束后再释放。
+    /// </summary>
+    private static void QueueDeferredCleanup(nint process, nint thread, nint buffer)
+    {
+        if (Interlocked.Increment(ref _pendingCleanups) > 4)
+        {
+            // 极端情况下只记录，不再继续堆积；宁可让句柄随进程退出回收，也不释放仍在使用的路径。
+            Debug.WriteLine("CornerCalendar: 注入清理任务过多");
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _ = WaitForSingleObject(thread, WaitInfinite);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"CornerCalendar: 等待注入线程退出失败: {ex.Message}");
+            }
+            finally
+            {
+                if (buffer != 0)
+                    VirtualFreeEx(process, buffer, 0, MemRelease);
+                if (thread != 0)
+                    CloseHandle(thread);
+                CloseHandle(process);
+                Interlocked.Decrement(ref _pendingCleanups);
+            }
+        });
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

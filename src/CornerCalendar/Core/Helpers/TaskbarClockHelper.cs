@@ -62,26 +62,33 @@ public static class TaskbarClockHelper
         }
     }
 
-    /// <summary>缓存是否仍新鲜（非空且在有效期内）。</summary>
+    /// <summary>缓存是否仍新鲜（非空、在有效期内且仍属于当前 explorer 实例）。</summary>
     public static bool IsCacheFresh
     {
         get
         {
+            uint explorerPid = GetExplorerProcessId();
             lock (Sync)
             {
                 return _cachedTargets.Length > 0
+                    && explorerPid != 0
+                    && explorerPid == _cachedExplorerPid
                     && DateTime.UtcNow - _cachedAtUtc <= CacheLifetime;
             }
         }
     }
 
     /// <summary>
-    /// 取某点（物理像素）命中的任务栏时钟；缓存过期或未命中返回 null。
+    /// 取某点（物理像素）命中的任务栏时钟；缓存过期、未命中或 explorer 已重建时返回 null。
     /// </summary>
     public static TaskbarClockTarget? CachedTargetAt(int x, int y)
     {
+        uint explorerPid = GetExplorerProcessId();
         lock (Sync)
         {
+            if (explorerPid == 0 || explorerPid != _cachedExplorerPid)
+                return null;
+
             foreach (TaskbarClockTarget target in _cachedTargets)
             {
                 if (target.Bounds.Contains(x, y))
@@ -152,6 +159,7 @@ public static class TaskbarClockHelper
         lock (Sync)
         {
             _cachedTargets = [];
+            _cachedExplorerPid = 0;
             _cachedAtUtc = DateTime.MinValue;
         }
     }
@@ -187,6 +195,13 @@ public static class TaskbarClockHelper
             ScreenRect? monitorRect = TryGetMonitorRect(monitor);
             if (monitorRect is not ScreenRect area)
                 continue;
+
+            // 估算或定位结果必须落在所属显示器内，避免把桌面其它区域当成时钟吞掉点击。
+            if (clock.Left < area.Left || clock.Top < area.Top
+                || clock.Right > area.Right || clock.Bottom > area.Bottom)
+            {
+                continue;
+            }
 
             targets.Add(new TaskbarClockTarget(clock, area, monitor));
         }
@@ -304,10 +319,11 @@ public static class TaskbarClockHelper
     /// <summary>
     /// 兜底：按任务栏几何估算时钟区域（紧贴通知中心按钮左侧）。
     /// 只在 UIA 与旧式子窗口都拿不到时使用，宁可比真实区域略小。
+    /// 仅支持水平任务栏；垂直任务栏直接放弃接管，避免横向公式生成覆盖桌面的矩形。
     /// </summary>
     private static ScreenRect? LocateFromTaskbarGeometry(ScreenRect bar)
     {
-        if (bar.IsEmpty || bar.Height <= 0)
+        if (bar.IsEmpty || bar.Height <= 0 || bar.Width <= bar.Height)
             return null;
 
         int height = bar.Height;
@@ -315,7 +331,12 @@ public static class TaskbarClockHelper
         int width = Math.Max(height, (int)Math.Round(height * 1.6));
         ScreenRect bounds = new ScreenRect(right - width, bar.Top, right, bar.Bottom).Inflate(-2, -2);
 
-        return bounds.IsEmpty ? null : bounds;
+        bool insideTaskbar =
+            bounds.Left >= bar.Left
+            && bounds.Top >= bar.Top
+            && bounds.Right <= bar.Right
+            && bounds.Bottom <= bar.Bottom;
+        return bounds.IsEmpty || !insideTaskbar ? null : bounds;
     }
 
     private static ScreenRect? TryGetMonitorRect(nint monitor)

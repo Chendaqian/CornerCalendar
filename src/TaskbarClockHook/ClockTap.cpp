@@ -203,12 +203,18 @@ namespace
     int WriteOut(const wchar_t* text, LPWSTR out, int capacity)
     {
         int length = (int)wcslen(text);
+        int required = length + 1;
         if (!out || capacity <= 0)
-            return length;
-        int copy = length < capacity - 1 ? length : capacity - 1;
-        memcpy(out, text, (size_t)copy * sizeof(wchar_t));
-        out[copy] = L'\0';
-        return copy;
+            return required; // 查询所需字符数（含结尾 NUL）
+
+        if (capacity < required)
+        {
+            SetLastError(ERROR_INSUFFICIENT_BUFFER);
+            return 0;
+        }
+
+        memcpy(out, text, (size_t)required * sizeof(wchar_t));
+        return required;
     }
 
     int WINAPI HookGetTimeFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity)
@@ -388,7 +394,15 @@ namespace
             CloseHandle(g_section);
         g_section = mapping;
         g_shared = reinterpret_cast<ClockTapShared*>(view);
-        g_lastChange = now;
+
+        // 重映射本身不代表宿主还活着：旧视图冻结时 version 不变，不能重置心跳，
+        // 否则每 10 秒重新打开一次就会让旧文本永久续命。只有版本前进才算新心跳。
+        LONG version = g_shared->version;
+        if (version != g_lastVersion)
+        {
+            g_lastVersion = version;
+            g_lastChange = now;
+        }
         ReleaseSRWLockExclusive(&g_mapLock);
         return true;
     }
@@ -744,11 +758,17 @@ namespace
             break;
         case WM_DESTROY:
             KillTimer(hwnd, CLOCKTAP_CLOCK_TIMER);
-            clock->active = 0;
-            break;
+            // 保留记录，等 WM_NCDESTROY 先把消息转发给原窗口过程后再退役；
+            // 否则这里清掉 active 会让 NCDESTROY 找不到 oldProc，跳过一次清理。
+            return CallWindowProcW(clock->oldProc, hwnd, message, wParam, lParam);
         case WM_NCDESTROY:
+        {
+            LRESULT result = CallWindowProcW(clock->oldProc, hwnd, message, wParam, lParam);
             clock->active = 0;
-            break;
+            clock->hwnd = nullptr;
+            DeleteClockFonts(clock);
+            return result;
+        }
         default:
             break;
         }
@@ -774,12 +794,17 @@ namespace
                 ReleaseSRWLockExclusive(&g_clockLock);
                 return;
             }
+            if (!g_clocks[i].active && index < 0)
+                index = i;
         }
 
-        if (g_clockCount < CLOCKTAP_MAX_CLOCKS)
+        if (index < 0 && g_clockCount < CLOCKTAP_MAX_CLOCKS)
+            index = g_clockCount++;
+
+        if (index >= 0)
         {
-            index = g_clockCount;
             LegacyClock* clock = &g_clocks[index];
+            DeleteClockFonts(clock);
             clock->hwnd = hwnd;
             clock->oldProc = oldProc;
             clock->originalWidth = 0;
@@ -787,10 +812,7 @@ namespace
             clock->fontSize = 0;
             clock->dpi = 0;
             clock->fontFamily[0] = L'\0';
-            clock->timeFont = nullptr;
-            clock->dateFont = nullptr;
             clock->active = 1;
-            InterlockedIncrement(&g_clockCount);
         }
         ReleaseSRWLockExclusive(&g_clockLock);
 

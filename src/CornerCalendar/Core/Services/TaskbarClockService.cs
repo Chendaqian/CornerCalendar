@@ -35,7 +35,9 @@ public sealed class TaskbarClockService : IDisposable
     private TaskbarClockTextBuffer? _buffer;
     private TaskbarClockClickInterceptor? _interceptor;
     private int _injectedProcessId;
+    private int _injectionInProgress;
     private bool _lastInjectFailed;
+    private bool _lastHookFailed;
     private bool _disposed;
     private int? _originalShowSeconds;
 
@@ -64,10 +66,16 @@ public sealed class TaskbarClockService : IDisposable
     public static bool SupportsTextReplacement => WindowsVersion.IsWindows10OrGreater;
 
     /// <summary>时钟文本是否已成功注入。</summary>
-    public bool IsTextInjected =>
-        SupportsTextReplacement
-        && _injectedProcessId != 0
-        && _injectedProcessId == ModuleInjector.GetShellProcessId();
+    public bool IsTextInjected
+    {
+        get
+        {
+            int injectedProcessId = Volatile.Read(ref _injectedProcessId);
+            return SupportsTextReplacement
+                && injectedProcessId != 0
+                && injectedProcessId == ModuleInjector.GetShellProcessId();
+        }
+    }
 
     /// <summary>启动文本替换与点击拦截；已启动时重复调用只刷新设置。</summary>
     public void Start()
@@ -77,6 +85,7 @@ public sealed class TaskbarClockService : IDisposable
 
         _buffer ??= new TaskbarClockTextBuffer();
         _buffer.EnsureCreated();
+        _buffer.SetVisible(true);
         RestoreOrphanedSystemSeconds();
 
         if (_interceptor == null)
@@ -84,19 +93,6 @@ public sealed class TaskbarClockService : IDisposable
             TaskbarClockClickInterceptor interceptor = new();
             interceptor.ClockClicked += OnInterceptorClockClicked;
             _interceptor = interceptor;
-
-            if (!interceptor.Start())
-            {
-                interceptor.Enabled = false;
-                ErrorLog.Write(
-                    "任务栏时钟钩子安装失败",
-                    new InvalidOperationException($"SetWindowsHookEx 失败，Win32Error={Marshal.GetLastWin32Error()}"));
-            }
-            else
-            {
-                _clickRefreshTimer.Start();
-                TaskbarClockHelper.RefreshInBackground();
-            }
         }
 
         ApplySettings();
@@ -111,7 +107,7 @@ public sealed class TaskbarClockService : IDisposable
         AppSettings settings = AppSettings.Current;
 
         if (_interceptor != null)
-            _interceptor.Enabled = settings.TaskbarClockTakeover;
+            ApplyTakeoverSetting(settings.TaskbarClockTakeover);
 
         // Win10 由 ClockTap.dll 子类化原生时钟窗口自绘，不再需要打开系统“显示秒”。
         bool replaceText = settings.TaskbarClockReplaceText;
@@ -170,6 +166,50 @@ public sealed class TaskbarClockService : IDisposable
         }
     }
 
+    /// <summary>
+    /// 开关点击接管时立即安装/卸载 WH_MOUSE_LL，而不是只改 Enabled 留着一个全局钩子。
+    /// 安装失败后允许下一次设置变更重试，避免句柄非零却永远不生效。
+    /// </summary>
+    private void ApplyTakeoverSetting(bool enabled)
+    {
+        if (_interceptor == null)
+            return;
+
+        if (!enabled)
+        {
+            _interceptor.Enabled = false;
+            _interceptor.Stop();
+            _clickRefreshTimer.Stop();
+            _lastHookFailed = false;
+            return;
+        }
+
+        _interceptor.Enabled = true;
+        if (_interceptor.IsHooked)
+        {
+            _clickRefreshTimer.Start();
+            return;
+        }
+
+        if (_interceptor.Start())
+        {
+            _lastHookFailed = false;
+            _clickRefreshTimer.Start();
+            TaskbarClockHelper.RefreshInBackground();
+            return;
+        }
+
+        _interceptor.Enabled = false;
+        _clickRefreshTimer.Stop();
+        if (!_lastHookFailed)
+        {
+            _lastHookFailed = true;
+            ErrorLog.Write(
+                "任务栏时钟钩子安装失败",
+                new InvalidOperationException($"SetWindowsHookEx 失败，Win32Error={Marshal.GetLastWin32Error()}"));
+        }
+    }
+
     private void OnTextTimerTick(object? sender, EventArgs e) => PublishClockText();
 
     private void OnShellCheckTimerTick(object? sender, EventArgs e)
@@ -200,30 +240,57 @@ public sealed class TaskbarClockService : IDisposable
         }
     }
 
+    /// <summary>
+    /// 确保 ClockTap.dll 已注入当前 explorer。注入包含远程线程与 5 秒等待，不能放在
+    /// UI 线程或 WH_MOUSE_LL 回调线程上，否则钩子会被系统判定超时并移除。
+    /// </summary>
     private void EnsureInjected()
     {
         int shellProcessId = ModuleInjector.GetShellProcessId();
         if (shellProcessId == 0)
             return;
 
-        if (shellProcessId == _injectedProcessId)
+        if (shellProcessId == Volatile.Read(ref _injectedProcessId))
+            return;
+
+        if (Interlocked.CompareExchange(ref _injectionInProgress, 1, 0) != 0)
             return;
 
         string dllPath = Path.Combine(AppContext.BaseDirectory, ClockTapFileName);
-        if (ModuleInjector.TryInject(shellProcessId, dllPath, out string error))
+        _ = Task.Run(() =>
         {
-            _injectedProcessId = shellProcessId;
-            _lastInjectFailed = false;
-            Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({shellProcessId})");
-            return;
-        }
+            try
+            {
+                if (_disposed)
+                    return;
 
-        _injectedProcessId = 0;
-        if (!_lastInjectFailed)
-        {
-            _lastInjectFailed = true;
-            ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
-        }
+                int processId = ModuleInjector.GetShellProcessId();
+                if (processId == 0)
+                    return;
+
+                if (processId == Volatile.Read(ref _injectedProcessId))
+                    return;
+
+                if (ModuleInjector.TryInject(processId, dllPath, out string error))
+                {
+                    Volatile.Write(ref _injectedProcessId, processId);
+                    _lastInjectFailed = false;
+                    Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({processId})");
+                    return;
+                }
+
+                Volatile.Write(ref _injectedProcessId, 0);
+                if (!_lastInjectFailed)
+                {
+                    _lastInjectFailed = true;
+                    ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _injectionInProgress, 0);
+            }
+        });
     }
 
     /// <summary>

@@ -59,7 +59,7 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
     /// <summary>点击任务栏时钟（已被吞掉，系统不会再弹日历面板）。</summary>
     public event EventHandler<TaskbarClockClickEventArgs>? ClockClicked;
 
-    /// <summary>是否启用拦截。关闭时钩子保持安装但一律放行。</summary>
+    /// <summary>是否启用拦截。关闭时卸载钩子，开机/切换设置时再安装。</summary>
     public bool Enabled { get; set; } = true;
 
     public bool IsHooked => Volatile.Read(ref _hookHandle) != IntPtr.Zero;
