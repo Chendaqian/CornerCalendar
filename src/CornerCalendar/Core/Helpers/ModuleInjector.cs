@@ -61,6 +61,9 @@ internal static class ModuleInjector
             return false;
         }
 
+        if (IsClockTapLoaded(processId))
+            return true;
+
         nint process = OpenProcess(
             ProcessCreateThread | ProcessQueryInformation | ProcessVmOperation | ProcessVmWrite | ProcessVmRead,
             false,
@@ -144,6 +147,46 @@ internal static class ModuleInjector
                 CloseHandle(process);
             }
         }
+    }
+
+    /// <summary>
+    /// 检查任务栏时钟模块是否仍在目标进程内。
+    /// </summary>
+    public static bool IsClockTapLoaded(int processId)
+    {
+        if (processId <= 0)
+            return false;
+
+        try
+        {
+            using Process process = Process.GetProcessById(processId);
+            return process.Modules.Cast<ProcessModule>()
+                .Any(module => string.Equals(module.ModuleName, "ClockTap.dll", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 等待原生后台线程撤销回调并释放模块，返回是否已完成。
+    /// </summary>
+    public static bool WaitForClockTapUnload(int processId, int timeoutMilliseconds)
+    {
+        Stopwatch elapsed = Stopwatch.StartNew();
+        while (IsClockTapLoaded(processId))
+        {
+            if (elapsed.ElapsedMilliseconds >= timeoutMilliseconds)
+                return false;
+            Thread.Sleep(50);
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -8,6 +8,13 @@
 #define CLOCKTAP_LINE_CAPACITY 128
 #define CLOCKTAP_FONT_CAPACITY 64
 
+#define CLOCKTAP_MAX_MONITORS 64
+struct ClockMonitorFormat
+{
+    WCHAR deviceName[32];
+    LONG mode; // 0 = 系统，1 = 自定义，2 = 隐藏。
+};
+
 #pragma pack(push, 4)
 struct ClockTapShared
 {
@@ -26,8 +33,10 @@ struct ClockTapShared
 	WCHAR fontFamily[CLOCKTAP_FONT_CAPACITY];
 	WCHAR timeLine[CLOCKTAP_LINE_CAPACITY];
 	WCHAR dateLine[CLOCKTAP_LINE_CAPACITY];
+	LONG monitorCount;
+	ClockMonitorFormat monitors[CLOCKTAP_MAX_MONITORS];
 };
 #pragma pack(pop)
 
-static_assert(sizeof(ClockTapShared) == 4 * 6 + 2 * (CLOCKTAP_FONT_CAPACITY + CLOCKTAP_LINE_CAPACITY * 2),
+static_assert(sizeof(ClockTapShared) == 4 * 6 + 2 * (CLOCKTAP_FONT_CAPACITY + CLOCKTAP_LINE_CAPACITY * 2) + 4 + sizeof(ClockMonitorFormat) * CLOCKTAP_MAX_MONITORS,
 	"共享内存布局必须与 C# 端一致");

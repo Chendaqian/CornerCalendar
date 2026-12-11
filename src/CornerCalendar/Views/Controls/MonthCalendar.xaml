@@ -16,21 +16,18 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
                 <!-- 上一月按钮 -->
-                <Button x:Name="PrevButton"
-                        Content="‹"
+                <Button Style="{StaticResource IconButtonStyle}" x:Name="PrevButton"
                         FontSize="{DynamicResource FontSizeHeading}" FontWeight="Bold"
-                        Width="32" Height="32"
                         Padding="0"
-                        Background="Transparent"
+
                         Foreground="{DynamicResource TextPrimaryBrush}"
                         BorderThickness="0"
                         Cursor="Hand"
                         VerticalAlignment="Center"
-                        ToolTip="上一个月（键盘左方向键）" />
+                        ToolTip="上一个月（键盘左方向键）" ><Path Style="{StaticResource ActionIconStyle}" Width="16" Height="16" Data="{StaticResource PreviousIconGeometry}" /></Button>
 
                 <!-- 月份标题 + 今天按钮 -->
-                <TextBlock x:Name="MonthTitle"
-                           Text="{Binding MonthDisplay}"
+                <Button Style="{StaticResource IconButtonStyle}" Width="Auto" Padding="6,0" x:Name="MonthTitle" Content="{Binding MonthDisplay}"
                            FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"
                            Cursor="Hand"
@@ -54,18 +51,16 @@
                 </Button>
 
                 <!-- 下一月按钮 -->
-                <Button x:Name="NextButton"
-                        Content="›"
+                <Button Style="{StaticResource IconButtonStyle}" x:Name="NextButton"
                         FontSize="{DynamicResource FontSizeHeading}" FontWeight="Bold"
-                        Width="32" Height="32"
                         Padding="0"
                         Margin="2,0,0,0"
-                        Background="Transparent"
+
                         Foreground="{DynamicResource TextPrimaryBrush}"
                         BorderThickness="0"
                         Cursor="Hand"
                         VerticalAlignment="Center"
-                        ToolTip="下一个月（键盘右方向键）" />
+                        ToolTip="下一个月（键盘右方向键）" ><Path Style="{StaticResource ActionIconStyle}" Width="16" Height="16" Data="{StaticResource NextIconGeometry}" /></Button>
             </StackPanel>
         </Grid>
 

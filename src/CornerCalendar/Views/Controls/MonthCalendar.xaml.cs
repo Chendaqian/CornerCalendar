@@ -51,7 +51,7 @@ public partial class MonthCalendar : UserControl
                 vm.NavigateToToday();
         };
 
-        MonthTitle.MouseLeftButtonUp += OnMonthTitleClick;
+        MonthTitle.Click += OnMonthTitleClick;
 
         Loaded += OnLoaded;
         DataContextChanged += OnDataContextChanged;
@@ -61,7 +61,7 @@ public partial class MonthCalendar : UserControl
         PreviewMouseLeftButtonUp += OnPreviewMouseLeftButtonUp;
     }
 
-    private void OnMonthTitleClick(object sender, MouseButtonEventArgs e)
+    private void OnMonthTitleClick(object sender, RoutedEventArgs e)
     {
         if (DataContext is not CalendarViewModel vm)
             return;

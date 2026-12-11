@@ -10,6 +10,7 @@
         ShowActivated="False"
         Topmost="True"
         ResizeMode="NoResize">
+    <Window.Resources><Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}" /></Window.Resources>
 
     <Border Background="{DynamicResource BackgroundBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
@@ -41,16 +42,11 @@
                                VerticalAlignment="Center"
                                Margin="0,0,8,0"
                                Visibility="Collapsed" />
-                    <Button Width="28" Height="28"
-                            Background="Transparent" BorderThickness="0"
+                    <Button Style="{StaticResource IconButtonStyle}" Width="28" Height="28"
+                             BorderThickness="0"
                             Cursor="Hand" Click="OnCloseClick"
                             ToolTip="关闭">
-                        <Path Data="M4,4 L20,20 M20,4 L4,20"
-                              Stroke="{DynamicResource TextSecondaryBrush}"
-                              StrokeThickness="2"
-                              StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round"
-                              Stretch="Uniform" Width="14" Height="14" />
+                        <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource CloseIconGeometry}" />
                     </Button>
                 </StackPanel>
             </Grid>

@@ -10,6 +10,7 @@
         ShowInTaskbar="False"
         Topmost="True"
         ResizeMode="NoResize">
+    <Window.Resources><Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}" /></Window.Resources>
     <Border Background="{DynamicResource BackgroundBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="1"
@@ -32,14 +33,13 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Content="‹"
-                        Width="32" Height="30"
+                <Button Style="{StaticResource IconButtonStyle}" Grid.Column="0"
                         FontSize="20"
-                        Background="Transparent"
+
                         Foreground="{DynamicResource TextPrimaryBrush}"
                         BorderThickness="0"
                         Cursor="Hand"
-                        Click="OnPreviousYearClick" />
+                        Click="OnPreviousYearClick" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource PreviousIconGeometry}" /></Button>
                 <Button Grid.Column="1" x:Name="YearButton"
                         Content="2026年"
                         FontSize="{DynamicResource FontSizeSubtitle}"
@@ -49,21 +49,19 @@
                         BorderThickness="0"
                         Cursor="Hand"
                         Click="OnYearButtonClick" />
-                <Button Grid.Column="2" Content="›"
-                        Width="32" Height="30"
+                <Button Style="{StaticResource IconButtonStyle}" Grid.Column="2"
                         FontSize="20"
-                        Background="Transparent"
+
                         Foreground="{DynamicResource TextPrimaryBrush}"
                         BorderThickness="0"
                         Cursor="Hand"
-                        Click="OnNextYearClick" />
-                <Button Grid.Column="3" Content="✕"
-                        Width="30" Height="30"
-                        Background="Transparent"
+                        Click="OnNextYearClick" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource NextIconGeometry}" /></Button>
+                <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
+
                         Foreground="{DynamicResource TextSecondaryBrush}"
                         BorderThickness="0"
                         Cursor="Hand"
-                        Click="OnCloseClick" />
+                        Click="OnCloseClick" ><Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource CloseIconGeometry}" /></Button>
             </Grid>
 
             <Grid Grid.Row="1">
@@ -143,7 +141,7 @@
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                                         <Setter Property="Background" Value="{DynamicResource TodayAccentBrush}" />
-                                                                        <Setter Property="Foreground" Value="White" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
@@ -180,7 +178,7 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                 <Setter Property="Background" Value="{DynamicResource TodayAccentBrush}" />
-                                                <Setter Property="Foreground" Value="White" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

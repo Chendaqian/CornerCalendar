@@ -1,5 +1,4 @@
 using CornerCalendar.Core.Helpers;
-using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -25,9 +24,6 @@ public sealed class TaskbarClockService : IDisposable
 
     private const string ClockTapFileName = "ClockTap.dll";
 
-    private const string ExplorerAdvancedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
-    private const string ShowSecondsValueName = "ShowSecondsInSystemClock";
-
     private readonly DispatcherTimer _textTimer;
     private readonly DispatcherTimer _shellCheckTimer;
     private readonly DispatcherTimer _clickRefreshTimer;
@@ -38,8 +34,8 @@ public sealed class TaskbarClockService : IDisposable
     private int _injectionInProgress;
     private bool _lastInjectFailed;
     private bool _lastHookFailed;
-    private bool _disposed;
-    private int? _originalShowSeconds;
+    private volatile bool _disposed;
+    private readonly object _lifecycleLock = new();
 
     public TaskbarClockService()
     {
@@ -73,7 +69,8 @@ public sealed class TaskbarClockService : IDisposable
             int injectedProcessId = Volatile.Read(ref _injectedProcessId);
             return SupportsTextReplacement
                 && injectedProcessId != 0
-                && injectedProcessId == ModuleInjector.GetShellProcessId();
+                && injectedProcessId == ModuleInjector.GetShellProcessId()
+                && ModuleInjector.IsClockTapLoaded(injectedProcessId);
         }
     }
 
@@ -86,7 +83,6 @@ public sealed class TaskbarClockService : IDisposable
         _buffer ??= new TaskbarClockTextBuffer();
         _buffer.EnsureCreated();
         _buffer.SetVisible(true);
-        RestoreOrphanedSystemSeconds();
 
         if (_interceptor == null)
         {
@@ -105,12 +101,13 @@ public sealed class TaskbarClockService : IDisposable
             return;
 
         AppSettings settings = AppSettings.Current;
+        _buffer.SetMonitorFormats(settings);
 
         if (_interceptor != null)
             ApplyTakeoverSetting(settings.TaskbarClockTakeover);
 
-        // Win10 由 ClockTap.dll 子类化原生时钟窗口自绘，不再需要打开系统“显示秒”。
-        bool replaceText = settings.TaskbarClockReplaceText;
+        bool replaceText = settings.TaskbarClockReplaceText
+            && settings.TaskbarClockDisplayMode != TaskbarClockDisplayMode.System;
         if (replaceText)
         {
             _buffer.SetFontSize(settings.TaskbarClockFontSize);
@@ -126,11 +123,16 @@ public sealed class TaskbarClockService : IDisposable
         }
 
         _buffer.SetEnabled(replaceText);
+        if (!replaceText)
+        {
+            lock (_lifecycleLock)
+            {
+                ModuleInjector.WaitForClockTapUnload(ModuleInjector.GetShellProcessId(), 3000);
+                Volatile.Write(ref _injectedProcessId, 0);
+            }
+        }
 
-        // 系统只在“显示秒”时每秒重绘时钟；Win11 接管的是系统 TextBlock 的文本，需要它按秒刷新才能让秒数走动。
-        // Win10 是自己接管 WM_PAINT 并每秒重绘，改注册表既没必要也会污染用户设置。
-        // 只在接管确实生效时才改系统设置：注入失败时不留下任何注册表改动。
-        ApplySystemSecondsForCurrentState();
+        TaskbarClockHelper.RefreshClockDisplay();
 
         if (_interceptor?.Enabled == true)
             TaskbarClockHelper.RefreshInBackground();
@@ -151,8 +153,20 @@ public sealed class TaskbarClockService : IDisposable
         _clickRefreshTimer.Tick -= OnClickRefreshTimerTick;
 
         // 关闭接管：原生侧收到 enabled=0 会直接返回系统原生文本
-        _buffer?.SetEnabled(false);
-        ApplySystemSeconds(false);
+        lock (_lifecycleLock)
+        {
+            _buffer?.SetEnabled(false);
+            try
+            {
+                if (!ModuleInjector.WaitForClockTapUnload(ModuleInjector.GetShellProcessId(), 3000))
+                    ErrorLog.Write("卸载任务栏时钟", new InvalidOperationException("ClockTap.dll 尚未卸载，旧版固定模块需要重启 Explorer。"));
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("等待任务栏时钟卸载", ex);
+            }
+            Volatile.Write(ref _injectedProcessId, 0);
+        }
         _buffer?.Dispose();
         _buffer = null;
 
@@ -212,6 +226,7 @@ public sealed class TaskbarClockService : IDisposable
 
     private void OnShellCheckTimerTick(object? sender, EventArgs e)
     {
+        _buffer?.SetMonitorFormats(AppSettings.Current);
         if (AppSettings.Current.TaskbarClockReplaceText)
             EnsureInjected();
     }
@@ -248,7 +263,7 @@ public sealed class TaskbarClockService : IDisposable
         if (shellProcessId == 0)
             return;
 
-        if (shellProcessId == Volatile.Read(ref _injectedProcessId))
+        if (shellProcessId == Volatile.Read(ref _injectedProcessId) && ModuleInjector.IsClockTapLoaded(shellProcessId))
             return;
 
         // 上一次注入的远程线程仍未结束（可能卡在目标进程的 LoadLibrary），
@@ -264,124 +279,41 @@ public sealed class TaskbarClockService : IDisposable
         {
             try
             {
-                if (_disposed)
-                    return;
-
-                int processId = ModuleInjector.GetShellProcessId();
-                if (processId == 0)
-                    return;
-
-                if (processId == Volatile.Read(ref _injectedProcessId))
-                    return;
-
-                if (ModuleInjector.TryInject(processId, dllPath, out string error))
+                lock (_lifecycleLock)
                 {
-                    Volatile.Write(ref _injectedProcessId, processId);
-                    _lastInjectFailed = false;
-                    Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({processId})");
-                }
-                else
-                {
-                    Volatile.Write(ref _injectedProcessId, 0);
-                    if (!_lastInjectFailed)
+                    if (_disposed || !AppSettings.Current.TaskbarClockReplaceText)
+                        return;
+
+                    int processId = ModuleInjector.GetShellProcessId();
+                    if (processId == 0)
+                        return;
+
+                    if (processId == Volatile.Read(ref _injectedProcessId) && ModuleInjector.IsClockTapLoaded(processId))
+                        return;
+
+                    if (ModuleInjector.TryInject(processId, dllPath, out string error))
                     {
-                        _lastInjectFailed = true;
-                        ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
+                        Volatile.Write(ref _injectedProcessId, processId);
+                        _lastInjectFailed = false;
+                        Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({processId})");
                     }
-                }
+                    else
+                    {
+                        Volatile.Write(ref _injectedProcessId, 0);
+                        if (!_lastInjectFailed)
+                        {
+                            _lastInjectFailed = true;
+                            ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
+                        }
+                    }
 
-                // 注入结果决定是否改写系统“显示秒”：成功才打开，失败则还原。
-                _textTimer.Dispatcher.BeginInvoke(new Action(ApplySystemSecondsForCurrentState));
+                }
             }
             finally
             {
                 Interlocked.Exchange(ref _injectionInProgress, 0);
             }
         });
-    }
-
-    /// <summary>
-    /// 按当前状态决定是否打开系统“显示秒”：必须同时满足文字接管开启、显示秒开启、
-    /// Windows 11，并且 ClockTap.dll 已成功注入当前 explorer。
-    /// </summary>
-    private void ApplySystemSecondsForCurrentState()
-    {
-        AppSettings settings = AppSettings.Current;
-        ApplySystemSeconds(
-            settings.TaskbarClockReplaceText
-            && settings.TaskbarClockShowSeconds
-            && WindowsVersion.IsWindows11OrGreater
-            && IsTextInjected);
-    }
-
-    /// <summary>
-    /// 开关系统的“显示秒”：接管期间强制打开，让时钟每秒重绘；不再接管时恢复用户原本的设置。
-    /// 原值同时写进设置文件，应用异常退出后下次启动可以还原。
-    /// </summary>
-    private void ApplySystemSeconds(bool enable)
-    {
-        try
-        {
-            AppSettings settings = AppSettings.Current;
-            using RegistryKey? key = Registry.CurrentUser.CreateSubKey(ExplorerAdvancedKey, writable: true);
-            if (key == null)
-                return;
-
-            // -1 表示用户本来就开着“显示秒”，退出时保持不动；其它值是需要还原的原值。
-            if (enable)
-            {
-                if (_originalShowSeconds is null)
-                {
-                    int current = key.GetValue(ShowSecondsValueName) is int value ? value : 0;
-                    int record = current == 1 ? -1 : current;
-                    _originalShowSeconds = record;
-                    if (settings.TaskbarClockShowSecondsOriginal != record)
-                    {
-                        settings.TaskbarClockShowSecondsOriginal = record;
-                        settings.Save();
-                    }
-                }
-
-                if (key.GetValue(ShowSecondsValueName) is not int now || now != 1)
-                    key.SetValue(ShowSecondsValueName, 1, RegistryValueKind.DWord);
-            }
-            else if (_originalShowSeconds is int restore)
-            {
-                if (restore >= 0)
-                    key.SetValue(ShowSecondsValueName, restore, RegistryValueKind.DWord);
-                _originalShowSeconds = null;
-                if (settings.TaskbarClockShowSecondsOriginal is not null)
-                {
-                    settings.TaskbarClockShowSecondsOriginal = null;
-                    settings.Save();
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"CornerCalendar: 更新系统时钟秒显示失败: {ex}");
-        }
-    }
-
-    /// <summary>上次异常退出可能把系统“显示秒”留在打开状态，启动时先还原。</summary>
-    private void RestoreOrphanedSystemSeconds()
-    {
-        AppSettings settings = AppSettings.Current;
-        if (settings.TaskbarClockShowSecondsOriginal is not int orphan)
-            return;
-
-        try
-        {
-            using RegistryKey? key = Registry.CurrentUser.CreateSubKey(ExplorerAdvancedKey, writable: true);
-            if (orphan >= 0)
-                key?.SetValue(ShowSecondsValueName, orphan, RegistryValueKind.DWord);
-            settings.TaskbarClockShowSecondsOriginal = null;
-            settings.Save();
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"CornerCalendar: 还原系统时钟秒显示失败: {ex}");
-        }
     }
 
     private void OnInterceptorClockClicked(object? sender, TaskbarClockClickEventArgs e)

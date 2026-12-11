@@ -71,6 +71,7 @@
   <ItemGroup>
     <ClCompile Include="ClockTap.cpp" />
     <ClInclude Include="ClockTextShared.h" />
+    <ClInclude Include="ClockXaml.h" />
     <None Include="ClockTap.def" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

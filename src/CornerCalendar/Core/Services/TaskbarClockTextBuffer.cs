@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Text;
+using CornerCalendar.Core.Helpers;
 
 namespace CornerCalendar.Core.Services;
 
@@ -73,7 +74,31 @@ public sealed class TaskbarClockTextBuffer : IDisposable
 
             BeginWrite();
             WriteString(ClockTapLayout.TimeLineOffset, sanitized.TimeLine, ClockTapLayout.LineCapacity);
-            WriteString(ClockTapLayout.DateLineOffset, sanitized.DateLine, ClockTapLayout.LineCapacity);
+            // 原生时钟把空字符串视为回退系统日期，单行模板用空格留空第二行。
+            WriteString(ClockTapLayout.DateLineOffset, sanitized.DateLine.Length == 0 ? " " : sanitized.DateLine, ClockTapLayout.LineCapacity);
+            EndWrite();
+        }
+    }
+
+    public void SetMonitorFormats(AppSettings settings)
+    {
+        IReadOnlyList<DisplayMonitor> monitors = DisplayMonitorHelper.GetDisplays();
+        lock (_sync)
+        {
+            if (_view == null)
+                return;
+
+            BeginWrite();
+            int count = Math.Min(monitors.Count, ClockTapLayout.MaxMonitors);
+            for (int index = 0; index < count; index++)
+            {
+                DisplayMonitor monitor = monitors[index];
+                int offset = ClockTapLayout.MonitorsOffset + index * ClockTapLayout.MonitorEntrySize;
+                TaskbarClockMonitorMode mode = settings.GetClockMode(monitor.Id);
+                WriteString(offset, monitor.DeviceName, 32);
+                _view.Write(offset + 64, (int)mode);
+            }
+            _view.Write(ClockTapLayout.MonitorCountOffset, count);
             EndWrite();
         }
     }

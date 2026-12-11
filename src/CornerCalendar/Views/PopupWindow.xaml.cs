@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace CornerCalendar.Views;
@@ -28,7 +29,10 @@ public partial class PopupWindow : Window
     private CancellationTokenSource? _weatherLoadCts;
     private int _weatherIndex;
     private bool _pendingForecastOpen;    // 天气加载中用户点击了天气区：数据到达后立即打开七天天气窗口
+    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _dayChangeTimer;
+    private const double PopupTravel = 12;
+    internal bool IsPopupOpen { get; private set; }
 
     public PopupWindow()
     {
@@ -57,6 +61,8 @@ public partial class PopupWindow : Window
         _calendarViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         Loaded += OnLoaded;
+        _clockTimer.Tick += UpdateClockHands;
+        IsVisibleChanged += OnClockVisibilityChanged;
 
         // 窗口尺寸变化时重新定位（异步加载事件后窗口变高）
         SizeChanged += OnSizeChanged;
@@ -73,6 +79,25 @@ public partial class PopupWindow : Window
 
         // 构造期即预载天气：配合 App 启动空闲预建窗口，首次点击托盘也能秒开
         StartWeatherLoad();
+    }
+
+    private void OnClockVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            UpdateClockHands(this, EventArgs.Empty);
+            _clockTimer.Start();
+        }
+        else
+            _clockTimer.Stop();
+    }
+
+    private void UpdateClockHands(object? sender, EventArgs e)
+    {
+        DateTime now = DateTime.Now;
+        HourHandRotation.Angle = (now.Hour % 12 + now.Minute / 60.0) * 30;
+        MinuteHandRotation.Angle = (now.Minute + now.Second / 60.0) * 6;
+        SecondHandRotation.Angle = now.Second * 6;
     }
 
     private void OnDayChangeTimerTick(object? sender, EventArgs e)
@@ -105,7 +130,7 @@ public partial class PopupWindow : Window
     }
 
     /// <summary>
-    /// 显示面板：立即弹出并定位到任务栏旁，无入场动画。
+    /// 将面板定位到任务栏旁，从当前画面展开。
     /// </summary>
     /// <remark>
     /// 设置与日历数据在隐藏期间已由 App.RefreshCalendarSettings 同步；
@@ -113,14 +138,74 @@ public partial class PopupWindow : Window
     /// </remark>
     public void ShowPopup(nint monitor = default)
     {
+        if (IsPopupOpen)
+        {
+            Activate();
+            return;
+        }
+
+        IsPopupOpen = true;
         _targetMonitor = monitor;
-        UpdateSenScheduleButton();
-        _ = _calendarViewModel.RefreshForNewDayAsync();
+        if (!IsVisible)
+        {
+            RootBorder.Opacity = 0;
+            PopupSlide.Y = PopupTravel;
+            UpdateSenScheduleButton();
+            _ = _calendarViewModel.RefreshForNewDayAsync();
+            StartWeatherLoad();
+            Show();
+        }
         _dayChangeTimer.Start();
-        StartWeatherLoad();
-        Show();
         WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
+        RootBorder.IsHitTestVisible = true;
+        AnimatePopup();
         Activate();
+    }
+
+    private void AnimatePopup()
+    {
+        bool opening = IsPopupOpen;
+        double opacity = RootBorder.Opacity;
+        double offset = PopupSlide.Y;
+        double targetOpacity = opening ? 1 : 0;
+        double targetOffset = opening ? 0 : PopupTravel;
+        RootBorder.BeginAnimation(OpacityProperty, null);
+        PopupSlide.BeginAnimation(TranslateTransform.YProperty, null);
+        double distance = Math.Abs(targetOpacity - opacity);
+        int milliseconds = Math.Clamp(opening
+            ? _settings.PopupOpenAnimationMilliseconds
+            : _settings.PopupCloseAnimationMilliseconds, 0, 2000);
+        if (!_settings.PopupAnimationEnabled || !SystemParameters.ClientAreaAnimation
+            || milliseconds == 0 || distance < 0.001)
+        {
+            RootBorder.Opacity = targetOpacity;
+            PopupSlide.Y = targetOffset;
+            if (!IsPopupOpen)
+                Hide();
+            return;
+        }
+
+        // 新动画在下一帧开始，首帧之前保留打断时的画面。
+        RootBorder.Opacity = opacity;
+        PopupSlide.Y = offset;
+        Duration duration = new Duration(TimeSpan.FromMilliseconds(milliseconds * distance));
+        CubicEase easing = new CubicEase { EasingMode = opening ? EasingMode.EaseOut : EasingMode.EaseIn };
+        DoubleAnimation fade = new DoubleAnimation(opacity, targetOpacity, duration) { EasingFunction = easing };
+        DoubleAnimation slide = new DoubleAnimation(offset, targetOffset, duration) { EasingFunction = easing };
+        fade.Completed += (_, _) =>
+        {
+            if (!IsVisible || RootBorder.Opacity != targetOpacity || IsPopupOpen != opening)
+                return;
+
+            RootBorder.Opacity = targetOpacity;
+            PopupSlide.Y = targetOffset;
+            RootBorder.BeginAnimation(OpacityProperty, null);
+            PopupSlide.BeginAnimation(TranslateTransform.YProperty, null);
+            if (!IsPopupOpen)
+                Hide();
+        };
+        PopupSlide.BeginAnimation(TranslateTransform.YProperty, slide);
+        RootBorder.BeginAnimation(OpacityProperty, fade);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -216,7 +301,7 @@ public partial class PopupWindow : Window
                 $"湿度：{weather.RelativeHumidity:F0}%\n" +
                 $"云量：{weather.CloudCover:F0}%\n" +
                 $"风速：{weather.WindSpeed:F0} km/h\n" +
-                $"降水：当前 {weather.Precipitation:F1} mm，概率 {today?.PrecipitationProbability ?? 0:F0}%\n" +
+                $"降水：当前 {weather.Precipitation:F1} mm，概率 {WeatherPrecipitationRun.Text}\n" +
                 $"紫外线：{weather.UvIndex:F1}\n" +
                 $"能见度：{weather.Visibility / 1000:F1} km\n" +
                 $"日出日落：{today?.Sunrise ?? "--:--"} / {today?.Sunset ?? "--:--"}\n" +
@@ -431,6 +516,7 @@ public partial class PopupWindow : Window
     private static readonly (string Key, double Base)[] FontSizeResources =
     {
         ("FontSizeHero", 20),
+        ("FontSizeWeatherMetric", 11),
         ("FontSizeHeading", 18),
         ("FontSizePreviewLarge", 17),
         ("FontSizeWindowTitle", 15),
@@ -441,7 +527,7 @@ public partial class PopupWindow : Window
         ("FontSizeFootnote", 10),
         ("FontSizeCaption", 9),
         ("FontSizeLunar", 8),
-        ("FontSizeCalendarInfo", 7.5),
+        ("FontSizeCalendarInfo", 9),
     };
 
     private const double MainWindowScale = 1.3;
@@ -461,18 +547,20 @@ public partial class PopupWindow : Window
     }
 
     /// <summary>
-    /// 隐藏面板：子窗口一并收起后立即隐藏，无退场动画。
-    /// 窗口实例保留复用；真正释放发生在应用退出关闭时。
+    /// 收起子窗口，并在退场动画结束后隐藏面板。
     /// </summary>
     public void HidePopup()
     {
-        if (!IsVisible)
+        if (!IsPopupOpen)
             return;
 
+        IsPopupOpen = false;
+        RootBorder.IsHitTestVisible = false;
+        _pendingForecastOpen = false;
         _dayChangeTimer.Stop();
         CloseWeatherForecastWindow();
         CloseDetailWindow();
-        Hide();
+        AnimatePopup();
     }
 
     /// <summary>
@@ -528,9 +616,7 @@ public partial class PopupWindow : Window
         WeatherPrecipitationRun.Text = today == null
             ? "--%"
             : $"{today.PrecipitationProbability:F0}%";
-        WeatherWindRun.Text = today == null
-            ? "-- km/h"
-            : $"{today.WindSpeed:F0} km/h";
+        WeatherWindRun.Text = $"{weather.WindSpeed:F0} km/h";
         WeatherFeelsLikeRun.Text = $"{weather.FeelsLikeTemperature:F0}°";
         WeatherHumidityRun.Text = $"{weather.RelativeHumidity:F0}%";
         WeatherFeelsLikeRun.SetResourceReference(
@@ -577,6 +663,8 @@ public partial class PopupWindow : Window
     /// </summary>
     protected override void OnClosed(EventArgs e)
     {
+        _clockTimer.Stop();
+        IsVisibleChanged -= OnClockVisibilityChanged;
         DisposeChildWindows();
         if (_weatherLoadCts != null)
         {

@@ -13,105 +13,12 @@
         ResizeMode="NoResize">
 
     <Window.Resources>
-        <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="SelectionBrush" Value="{DynamicResource TodayAccentBrush}" />
-            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
-        </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-        </Style>
-        <Style TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="ComboItemBackground"
-                                Background="{TemplateBinding Background}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter ContentSource="Content"
-                                              RecognizesAccessKey="True"
-                                              TextElement.Foreground="{TemplateBinding Foreground}"
-                                              VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="ComboItemBackground"
-                                        Property="Background"
-                                        Value="{DynamicResource HoverBrush}" />
-                                <Setter Property="Foreground"
-                                        Value="{DynamicResource TextPrimaryBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ComboItemBackground"
-                                        Property="Background"
-                                        Value="{DynamicResource TodayAccentBrush}" />
-                                <Setter Property="Foreground"
-                                        Value="{DynamicResource TextOnAccentBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.5" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource TodayAccentBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextOnAccentBrush}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="HolidayToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Width" Value="38" />
-            <Setter Property="Height" Value="20" />
-            <Setter Property="Background" Value="{DynamicResource SeparatorBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Grid>
-                            <Border x:Name="Track"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="10" />
-                            <Ellipse x:Name="Thumb"
-                                     Width="16"
-                                     Height="16"
-                                     Fill="{DynamicResource BackgroundBrush}"
-                                     HorizontalAlignment="Left"
-                                     Margin="2">
-                                <Ellipse.RenderTransform>
-                                    <TranslateTransform X="0" />
-                                </Ellipse.RenderTransform>
-                            </Ellipse>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track"
-                                        Property="Background"
-                                        Value="{DynamicResource TodayAccentBrush}" />
-                                <Setter TargetName="Thumb"
-                                        Property="RenderTransform">
-                                    <Setter.Value>
-                                        <TranslateTransform X="18" />
-                                    </Setter.Value>
-                                </Setter>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
+        <Style TargetType="TextBox" BasedOn="{StaticResource RoundedTextBoxStyle}" />
+        <Style TargetType="ComboBox" BasedOn="{StaticResource RoundedComboBoxStyle}" />
+        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource RoundedComboBoxItemStyle}" />
+        <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}" />
+        <Style TargetType="Slider" BasedOn="{StaticResource RoundedSliderStyle}" />
+        <Style TargetType="ScrollBar" BasedOn="{StaticResource SettingsScrollBarStyle}" />
         <DataTemplate x:Key="HolidayFilterBriefItemTemplate">
             <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
@@ -119,7 +26,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                    <TextBlock FontSize="{DynamicResource FontSizeItemTitle}"
+                    <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource FontSizeItemTitle}"
                                TextWrapping="NoWrap"
                                TextTrimming="CharacterEllipsis">
                         <Run Text="{Binding Name}"
@@ -132,7 +39,7 @@
                 </StackPanel>
                 <ToggleButton Grid.Column="1"
                               IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                              Style="{StaticResource HolidayToggleStyle}"
+                              Style="{StaticResource SwitchStyle}"
                               ToolTip="显示或隐藏此节日" />
             </Grid>
         </DataTemplate>
@@ -146,7 +53,7 @@
                 <StackPanel Grid.Column="0"
                             MinWidth="0"
                             Margin="0,0,12,0">
-                    <TextBlock FontSize="{DynamicResource FontSizeItemTitle}"
+                    <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" FontSize="{DynamicResource FontSizeItemTitle}"
                                TextWrapping="NoWrap"
                                TextTrimming="CharacterEllipsis">
                         <Run Text="{Binding Name}"
@@ -166,7 +73,7 @@
                 </StackPanel>
                 <ToggleButton Grid.Column="1"
                               IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                              Style="{StaticResource HolidayToggleStyle}"
+                              Style="{StaticResource SwitchStyle}"
                               ToolTip="显示或隐藏此节日" />
             </Grid>
         </DataTemplate>
@@ -195,20 +102,18 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="⚙ 设置"
+                <TextBlock Grid.Column="0" Text="设置"
                            x:Name="SettingsTitleText"
                            FontSize="{DynamicResource FontSizeWindowTitle}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"
                            VerticalAlignment="Center"
                            MouseLeftButtonDown="OnSettingsTitleMouseLeftButtonDown" />
 
-                <Button Grid.Column="1" x:Name="CloseButton"
+                <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1" x:Name="CloseButton"
                         Width="32" Height="32"
-                        Background="Transparent" BorderThickness="0"
+                         BorderThickness="0"
                         Cursor="Hand" Click="OnCloseClick">
-                    <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
-                          Fill="{DynamicResource TextSecondaryBrush}"
-                          Stretch="Uniform" Width="14" Height="14" />
+                    <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource CloseIconGeometry}" />
                 </Button>
             </Grid>
         </Border>
@@ -245,18 +150,20 @@
                                                 Background="{TemplateBinding Background}"
                                                 CornerRadius="6"
                                                 Padding="{TemplateBinding Padding}">
+                                            <Grid><Border x:Name="SelectionMark" Width="2" Height="20" Background="{DynamicResource TodayAccentBrush}" HorizontalAlignment="Left" Margin="-8,0,0,0" Visibility="Collapsed" />
                                             <ContentPresenter ContentSource="Content"
                                                               RecognizesAccessKey="True"
                                                               TextElement.Foreground="{TemplateBinding Foreground}"
-                                                              VerticalAlignment="Center" />
+                                                              VerticalAlignment="Center" /></Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
                                                 <Setter TargetName="CategoryBackground"
                                                         Property="Background"
-                                                        Value="{DynamicResource TodayAccentBrush}" />
+                                                        Value="{DynamicResource SelectedBrush}" />
+                                                <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible" />
                                                 <Setter Property="Foreground"
-                                                        Value="{DynamicResource TextOnAccentBrush}" />
+                                                        Value="{DynamicResource TextPrimaryBrush}" />
                                             </Trigger>
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="CategoryBackground"
@@ -286,34 +193,54 @@
                           x:Name="SettingsContentScrollViewer"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
-                <Grid Margin="24,18,24,18">
+                <Grid Margin="24">
                     <!-- 常规 -->
                     <StackPanel x:Name="GeneralPanel">
                         <TextBlock Text="常规"
-                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
 
-                        <Grid Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="开机自启动"
-                                       FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center" />
-                            <CheckBox Grid.Column="1" x:Name="AutoStartupCheckBox"
-                                      VerticalAlignment="Center" />
-                        </Grid>
+                        <ToggleButton x:Name="AutoStartupCheckBox" Content="开机自启动" Style="{StaticResource SwitchStyle}" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Margin="0,0,0,12" />
 
-                        <TextBlock Text="颜色主题" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="ThemeComboBox" Margin="0,0,0,20" Padding="8,6"
+                        <ToggleButton x:Name="PopupAnimationToggle" Content="主窗口开合动画"
+                                      Style="{StaticResource SwitchStyle}"
+                                      FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                      Margin="0,0,0,8" />
+                        <StackPanel IsEnabled="{Binding IsChecked, ElementName=PopupAnimationToggle}" Margin="0,0,0,16">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="打开时长" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBox x:Name="PopupOpenDurationBox" Grid.Column="1" MaxLength="4" />
+                                <TextBlock Grid.Column="2" Text="毫秒" VerticalAlignment="Center" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="收起时长" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBox x:Name="PopupCloseDurationBox" Grid.Column="1" MaxLength="4" />
+                                <TextBlock Grid.Column="2" Text="毫秒" VerticalAlignment="Center" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Grid>
+                            <TextBlock Text="0～2000 毫秒，0 表示直接完成。动画同时遵循 Windows 动画效果开关。"
+                                       FontSize="{DynamicResource FontSizeSecondary}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+
+                        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="颜色主题" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"  VerticalAlignment="Center" /><ComboBox Grid.Column="1" Width="160" x:Name="ThemeComboBox" Padding="8,6"
                                   SelectedIndex="1">
                             <ComboBoxItem Content="跟随系统" />
                             <ComboBoxItem Content="浅色" />
                             <ComboBoxItem Content="深色" />
-                        </ComboBox>
+                        </ComboBox></Grid>
 
                         <TextBlock Text="字体大小" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
@@ -338,100 +265,132 @@
                                    FontSize="{DynamicResource FontSizeSecondary}" Foreground="{DynamicResource TextSecondaryBrush}"
                                    Margin="0,0,0,24" />
 
-                        <TextBlock Text="近期事件显示范围" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="UpcomingDaysCombo" Margin="0,0,0,24" Padding="8,6"
+                        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="近期事件显示范围" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"  VerticalAlignment="Center" /><ComboBox Grid.Column="1" Width="160" x:Name="UpcomingDaysCombo" Padding="8,6"
                                   SelectedIndex="2">
                             <ComboBoxItem Content="1 天" />
                             <ComboBoxItem Content="3 天" />
                             <ComboBoxItem Content="7 天" />
-                        </ComboBox>
+                        </ComboBox></Grid>
 
-                        <TextBlock Text="周起始日" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
-                            <RadioButton x:Name="WeekStartSunday" Content="周日" Margin="0,0,20,0"
-                                         VerticalAlignment="Center" />
-                            <RadioButton x:Name="WeekStartMonday" Content="周一"
-                                         VerticalAlignment="Center" />
-                        </StackPanel>
+                        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="周起始日" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"  VerticalAlignment="Center" /><ComboBox Grid.Column="1" Width="160" x:Name="WeekStartCombo"><ComboBoxItem Content="周日" /><ComboBoxItem Content="周一" /></ComboBox></Grid>
 
-                        <CheckBox x:Name="ShowWeekNumbersCheckBox"
+                        <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="ShowWeekNumbersCheckBox"
                                   Content="显示周数"
-                                  FontSize="{DynamicResource FontSizeBody}"
+                                  FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                  Margin="0,0,0,20" />
+                                  Margin="0,0,0,12" />
 
-                        <CheckBox x:Name="TaskbarClockTakeoverCheckBox"
+                        <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="TaskbarClockTakeoverCheckBox"
                                   Content="点击任务栏时钟打开日历"
-                                  FontSize="{DynamicResource FontSizeBody}"
+                                  FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                   Margin="0,0,0,6" />
                         <TextBlock Text="开启后左键点击任务栏时钟会展开/收起本应用日历。Windows 11 的时钟左键原本用于打开系统日历与通知中心，开启后改由本应用接手（仍可用 Win+N 或通知铃铛打开通知中心）；默认关闭。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
-                                   Foreground="{DynamicResource TextDisabledBrush}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,16" />
 
-                        <CheckBox x:Name="TaskbarClockReplaceTextCheckBox"
-                                  Content="替换任务栏时钟样式"
-                                  FontSize="{DynamicResource FontSizeBody}"
-                                  Foreground="{DynamicResource TextPrimaryBrush}"
-                                  Margin="0,0,0,6"
-                                  Checked="TaskbarClockReplaceTextCheckBox_Changed"
-                                  Unchecked="TaskbarClockReplaceTextCheckBox_Changed" />
-                        <TextBlock Text="在两行里显示时间与日期（可含秒、星期、农历），跟随系统深浅色；关闭后恢复系统原样。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
-                                   Foreground="{DynamicResource TextDisabledBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,10" />
-
-                        <StackPanel x:Name="TaskbarClockStylePanel"
-                                    Orientation="Horizontal"
-                                    Margin="0,0,0,6">
-                            <CheckBox x:Name="TaskbarClockSecondsCheckBox"
-                                      Content="显示秒"
-                                      FontSize="{DynamicResource FontSizeFootnote}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                      Margin="0,0,18,0"
-                                      VerticalAlignment="Center" />
-                            <CheckBox x:Name="TaskbarClockWeekdayCheckBox"
-                                      Content="显示星期"
-                                      FontSize="{DynamicResource FontSizeFootnote}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                      Margin="0,0,18,0"
-                                      VerticalAlignment="Center" />
-                            <CheckBox x:Name="TaskbarClockLunarCheckBox"
-                                      Content="显示农历"
-                                      FontSize="{DynamicResource FontSizeFootnote}"
-                                      Foreground="{DynamicResource TextSecondaryBrush}"
-                                      Margin="0,0,18,0"
-                                      VerticalAlignment="Center" />
-                            <TextBlock Text="字号"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                        <TextBlock FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Text="任务栏时间显示" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                        <ComboBox x:Name="ClockDisplayModeCombo" Margin="0,0,0,6"
+                                  SelectionChanged="ClockDisplayModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="全部显示器使用自定义时间" />
+                            <ComboBoxItem Content="分别设置各显示器时间" />
+                            <ComboBoxItem Content="全部显示器使用系统默认时间" />
+                        </ComboBox>
+                        <TextBlock Text="默认全部显示器使用自定义时间，也可逐个选择自定义、系统时间或隐藏。"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="{DynamicResource FontSizeSecondary}" Margin="0,0,0,6" />
+                        <StackPanel x:Name="TaskbarClockStylePanel" Margin="0,4,0,20">
+                            <StackPanel x:Name="ClockMonitorPanel" Visibility="Collapsed">
+                            <TextBlock FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Text="各显示器时间格式" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                            <ItemsControl x:Name="ClockMonitorList" Margin="0,0,0,6">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="140" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                                       TextWrapping="Wrap" Margin="0,0,8,0"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <ComboBox Grid.Column="1" SelectedIndex="{Binding FormatIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                                <ComboBoxItem Content="自定义时间格式" />
+                                                <ComboBoxItem Content="系统时间格式" />
+                                                <ComboBoxItem Content="隐藏时间" />
+                                            </ComboBox>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Windows 11 首次按屏设置需要联网，成功后可离线使用。"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="{DynamicResource FontSizeSecondary}" Margin="0,0,0,6" />
+                            </StackPanel>
+                            <TextBlock Text="新增屏幕默认使用自定义格式。" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0" />
-                            <ComboBox x:Name="TaskbarClockFontSizeComboBox"
-                                      Width="64"
-                                      FontSize="{DynamicResource FontSizeFootnote}"
-                                      VerticalAlignment="Center" />
+                                       FontSize="{DynamicResource FontSizeSecondary}" Margin="0,0,0,10" />
+                            <TextBlock FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Text="时钟格式" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBox x:Name="ClockFormatBox" AcceptsReturn="True" MinLines="2" MaxLines="3"
+                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                     Padding="6,4" Margin="0,4,0,6" TextChanged="ClockFormatChanged" />
+                            <TextBlock Text="空格按原样显示。按回车或输入 \n 可换行，最多两行。"
+                                       FontSize="{DynamicResource FontSizeSecondary}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="格式符区分大小写，参照下表手动输入。" TextWrapping="Wrap" Margin="0,0,0,6"
+                                       FontSize="{DynamicResource FontSizeSecondary}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="4" Padding="8" Margin="0,0,0,10"
+                                    TextElement.Foreground="{DynamicResource TextSecondaryBrush}"
+                                    TextElement.FontSize="{DynamicResource FontSizeSecondary}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,0,0">
+                                        <TextBlock Text="公历日期" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                        <TextBlock Text="yyyy 年 · 2026     yy 年 · 26" Margin="0,2" />
+                                        <TextBlock Text="mm 月 · 08          m 月 · 8" Margin="0,2" />
+                                        <TextBlock Text="dd 日 · 02           d 日 · 2" Margin="0,2" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <TextBlock Text="时间" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                        <TextBlock Text="HH 时 · 09           H 时 · 9" Margin="0,2" />
+                                        <TextBlock Text="ff 分 · 06             f 分 · 6" Margin="0,2" />
+                                        <TextBlock Text="ss 秒 · 03             s 秒 · 3" Margin="0,2" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="8,0,0,0">
+                                        <TextBlock Text="星期与农历" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                        <TextBlock Text="ddd · 周一     dddd · 星期一" Margin="0,2" />
+                                        <TextBlock Text="nn · 马年       M · 冬月" Margin="0,2" />
+                                        <TextBlock Text="D · 初三        \n · 换行" Margin="0,2" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <TextBlock Text="预览" FontSize="{DynamicResource FontSizeSecondary}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Border Background="{DynamicResource SurfaceBrush}" Padding="8,5" CornerRadius="4">
+                                <TextBlock x:Name="ClockFormatPreview" TextAlignment="Right" TextWrapping="NoWrap"
+                                           FontSize="{DynamicResource FontSizeBody}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </Border>
+                            <TextBlock x:Name="ClockFormatError" TextWrapping="Wrap" Visibility="Collapsed"
+                                       Foreground="{DynamicResource WeekendTextBrush}" />
                         </StackPanel>
-                        <TextBlock Text="任务栏时钟由本应用直接注入系统任务栏绘制，不创建覆盖窗口。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
-                                   Foreground="{DynamicResource TextDisabledBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,20" />
                     </StackPanel>
 
                     <!-- 日历 -->
                     <StackPanel x:Name="CalendarPanel" Visibility="Collapsed">
                         <TextBlock Text="日历"
-                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
 
-                        <TextBlock FontSize="{DynamicResource FontSizeFootnote}"
-                                   Foreground="{DynamicResource TextDisabledBrush}"
+                        <TextBlock FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,16">
                             <Run Text="中国日历数据来自 " />
@@ -446,7 +405,7 @@
                         <TextBlock Text="我的 ICS 订阅"
                                    FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <StackPanel x:Name="IcsPanel" Visibility="Visible" Margin="0,0,0,20">
+                        <StackPanel x:Name="IcsPanel" Visibility="Visible" Margin="0,0,0,24">
                             <ItemsControl x:Name="IcsUrlList" Margin="0,0,0,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -478,13 +437,13 @@
                                                             <Run Text="{Binding DisplayUrl}" />
                                                         </Hyperlink>
                                                     </TextBlock>
-                                                    <Button Grid.Column="2" Content="✕"
-                                                            FontSize="{DynamicResource FontSizeSecondary}" Width="24" Height="24"
+                                                    <Button Style="{StaticResource IconButtonStyle}" Grid.Column="2"
+                                                            FontSize="{DynamicResource FontSizeSecondary}"
                                                             Padding="0" Margin="4,0,0,0"
-                                                            Background="Transparent" BorderThickness="0"
+                                                             BorderThickness="0"
                                                             Cursor="Hand"
                                                             Click="OnRemoveIcsUrl"
-                                                            Tag="{Binding Index}" />
+                                                            Tag="{Binding Index}" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource CloseIconGeometry}" /></Button>
                                                 </Grid>
                                                 <TextBox Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
                                                          FontSize="{DynamicResource FontSizeSecondary}" Padding="4,3" Margin="14,4,0,0"
@@ -527,7 +486,7 @@
                                 <Button Grid.Column="0" Content="添加"
                                         Padding="12,6" Margin="6,0,0,0"
                                         Background="{DynamicResource TodayAccentBrush}"
-                                        Foreground="White"
+                                        Foreground="{DynamicResource TextOnAccentBrush}"
                                         BorderThickness="0"
                                         FontWeight="SemiBold"
                                         Cursor="Hand"
@@ -558,7 +517,7 @@
                                        FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,18,0,8" />
                             <TextBlock Text="以下数据由程序内置并自动加载，仅展示地址，不能删除。"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,8" />
                             <ItemsControl x:Name="BuiltInIcsList">
@@ -591,18 +550,18 @@
                     <!-- 森日程 -->
                     <StackPanel x:Name="SenPanel" Visibility="Collapsed">
                         <TextBlock Text="森日程"
-                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
                         <TextBlock Text="开启后，主窗口会显示“森”按钮，并在日历中展示森日程信息；关闭后下方设置不可用。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,10" />
-                        <CheckBox x:Name="SenScheduleEnabledCheckBox"
+                        <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="SenScheduleEnabledCheckBox"
                                   Content="启用森日程"
-                                  FontSize="{DynamicResource FontSizeBody}"
+                                  FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                  Margin="0,0,0,18" />
+                                  Margin="0,0,0,12" />
 
                         <StackPanel x:Name="SenSettingsControls"
                                     IsEnabled="{Binding IsChecked, ElementName=SenScheduleEnabledCheckBox}">
@@ -618,9 +577,9 @@
                                 </Style>
                             </StackPanel.Style>
 
-                            <CheckBox x:Name="SenPhaseCircleCheckBox"
+                            <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="SenPhaseCircleCheckBox"
                                       Content="在主窗口日期上显示森日程阶段圆圈"
-                                      FontSize="{DynamicResource FontSizeBody}"
+                                      FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                       Margin="0,0,0,14" />
 
@@ -629,7 +588,7 @@
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        Margin="0,4,0,6" />
                             <TextBlock Text="填写在线数据根地址，应用拉取其下 manifest.yaml 清单与各迭代 Markdown 数据；启动时自动拉取，同名迭代以在线数据覆盖本地（保留眼睛开关），清空地址则停用。"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,8" />
@@ -641,13 +600,13 @@
                                     HorizontalAlignment="Left"
                                     Padding="12,6"
                                     Background="{DynamicResource TodayAccentBrush}"
-                                    Foreground="White"
+                                    Foreground="{DynamicResource TextOnAccentBrush}"
                                     BorderThickness="0"
                                     FontWeight="SemiBold"
                                     Cursor="Hand"
                                     Click="OnRefreshSenOnlineClick" />
                             <TextBlock x:Name="SenOnlineStatusText"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,8,0,14"
@@ -697,7 +656,7 @@
                                                                FontSize="{DynamicResource FontSizeSecondary}"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                    <TextBlock FontSize="{DynamicResource FontSizeFootnote}"
+                                                    <TextBlock FontSize="{DynamicResource FontSizeSecondary}"
                                                                Foreground="{DynamicResource TextSecondaryBrush}">
                                                         <Run Text="{Binding StartDate, Mode=OneWay, StringFormat=yyyy/M/d}" />
                                                         <Run Text=" - " />
@@ -730,16 +689,14 @@
                                                           Width="16"
                                                           Height="16" />
                                                 </Button>
-                                                <Button Grid.Column="3"
-                                                        Content="✕"
-                                                        Width="24" Height="24"
+                                                <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
                                                         Padding="0"
-                                                        Background="Transparent"
+
                                                         BorderThickness="0"
                                                         Cursor="Hand"
                                                         Click="OnRemoveSenSchedule"
                                                         Tag="{Binding Id}"
-                                                        ToolTip="删除此迭代" />
+                                                        ToolTip="删除此迭代" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource CloseIconGeometry}" /></Button>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -747,7 +704,7 @@
                             </ItemsControl>
                             <TextBlock x:Name="SenIterationEmptyText"
                                        Text="尚未导入迭代"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        Margin="0,4,0,0" />
                         </StackPanel>
@@ -763,7 +720,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
                                        Text="节日筛选"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                       FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1"
@@ -777,7 +734,7 @@
                                            Margin="0,0,6,0" />
                                 <ToggleButton x:Name="HolidayDetailToggle"
                                               IsChecked="True"
-                                              Style="{StaticResource HolidayToggleStyle}"
+                                              Style="{StaticResource SwitchStyle}"
                                               Checked="OnHolidayDetailModeChanged"
                                               Unchecked="OnHolidayDetailModeChanged"
                                               ToolTip="显示或隐藏节日详细信息" />
@@ -809,7 +766,7 @@
                                     <TextBlock x:Name="HolidaySearchPlaceholder"
                                                Text="搜索节日"
                                                FontSize="{DynamicResource FontSizeSecondary}"
-                                               Foreground="{DynamicResource TextDisabledBrush}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                IsHitTestVisible="False"
                                                Margin="28,0,6,0"
                                                VerticalAlignment="Center" />
@@ -817,7 +774,7 @@
                             </Border>
                         </Grid>
                         <TextBlock Text="关闭的节日不会显示在主日历、近期事件和日期详情中；自定义 ICS 订阅不受影响。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,14" />
@@ -826,7 +783,7 @@
                                    FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Margin="0,0,0,12" />
-                        <TabControl x:Name="HolidayFilterTabs"
+                        <TabControl x:Name="HolidayFilterTabs" Style="{StaticResource ThemedTabControlStyle}"
                                     SelectionChanged="OnHolidayFilterTabChanged"
                                     Height="360"
                                     VerticalAlignment="Top">
@@ -876,8 +833,8 @@
                     <!-- 天气 -->
                     <StackPanel x:Name="WeatherPanel" Visibility="Collapsed">
                         <TextBlock Text="天气"
-                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
 
                         <TextBlock Text="天气数据源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
@@ -891,7 +848,7 @@
                             <ComboBoxItem Content="和风天气（JWT 认证）" />
                         </ComboBox>
                         <TextBlock x:Name="WeatherProviderDescriptionText"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,0,0,16" />
 
@@ -903,13 +860,13 @@
                                      Margin="0,0,0,4"
                                      ToolTip="需要兼容 Open-Meteo 当前天气接口格式" />
                             <TextBlock Text="默认使用 Open-Meteo；地址需要返回 current.temperature_2m 和 current.weather_code。"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,16" />
                         </StackPanel>
 
                         <StackPanel x:Name="QWeatherSettingsPanel" Visibility="Collapsed">
-                            <TextBlock FontSize="{DynamicResource FontSizeFootnote}"
+                            <TextBlock FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,14">
                                 <Run Text="提示：开发者 ID 与 API Host 可在和风控制台「设置」中查看；公钥和私钥可在 " />
@@ -927,7 +884,7 @@
                                      Margin="0,0,0,4"
                                      ToolTip="和风天气控制台-设置中分配的 API Host" />
                             <TextBlock Text="在控制台-设置中查看，形如 xxxx.qweatherapi.com，不要填写 https:// 前缀。"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,14" />
 
@@ -954,22 +911,22 @@
                                      FontFamily="Consolas"
                                      Margin="0,0,0,4" />
                             <TextBlock Text="粘贴控制台下载的私钥文件全文（BEGIN PRIVATE KEY … END PRIVATE KEY）。私钥仅保存在本机 settings.json。"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,20" />
+                                       TextWrapping="Wrap" Margin="0,0,0,24" />
                         </StackPanel>
 
                         <TextBlock Text="天气位置" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
                         <TextBlock Text="每行一个位置；城市留空时使用当前公网 IP 自动定位。主窗口可在多个位置之间切换。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,0,0,12" />
 
                         <TextBlock Text="天气刷新频率" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
                         <ComboBox x:Name="WeatherRefreshCombo"
-                                  Margin="0,0,0,20"
+                                  Margin="0,0,0,24"
                                   Padding="8,6"
                                   SelectedIndex="2"
                                   HorizontalAlignment="Left">
@@ -1013,12 +970,12 @@
                                                  Text="{Binding City, UpdateSourceTrigger=PropertyChanged}"
                                                  Padding="8,6"
                                                  ToolTip="留空表示自动 IP 定位" />
-                                        <Button Grid.Column="3" Content="✕"
-                                                FontSize="{DynamicResource FontSizeSecondary}" Width="28" Height="28"
+                                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
+                                                FontSize="{DynamicResource FontSizeSecondary}"
                                                 Padding="0" Margin="6,0,0,0"
-                                                Background="Transparent" BorderThickness="0"
+                                                 BorderThickness="0"
                                                 Cursor="Hand" Click="OnRemoveWeatherLocation"
-                                                Tag="{Binding Index}" ToolTip="删除位置" />
+                                                Tag="{Binding Index}" ToolTip="删除位置" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource CloseIconGeometry}" /></Button>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -1034,7 +991,7 @@
                             <Button Grid.Column="1" Content="添加位置"
                                     Padding="12,6" Margin="6,0,0,0"
                                     Background="{DynamicResource TodayAccentBrush}"
-                                    Foreground="White" BorderThickness="0"
+                                    Foreground="{DynamicResource TextOnAccentBrush}" BorderThickness="0"
                                     FontWeight="SemiBold" Cursor="Hand"
                                     Click="OnAddWeatherLocation" />
                         </Grid>
@@ -1043,7 +1000,7 @@
                                 BorderBrush="{DynamicResource SeparatorBrush}"
                                 BorderThickness="1" CornerRadius="6" Padding="12,10">
                             <TextBlock Text="天气数据来自所选数据源；自动定位使用公网 IP，城市名称通过地理编码转换为坐标。和风天气需要在控制台创建项目与 JWT 凭据。"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" />
                         </Border>
@@ -1052,76 +1009,63 @@
                     <!-- 今昔 -->
                     <StackPanel x:Name="HistoryPanel" Visibility="Collapsed">
                         <TextBlock Text="今昔"
-                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
 
-                        <CheckBox x:Name="ShowHistoryTodayCheckBox"
+                        <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="ShowHistoryTodayCheckBox"
                                   Content="显示历史资料"
-                                  FontSize="{DynamicResource FontSizeBody}"
+                                  FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                  Margin="0,0,0,20" />
+                                  Margin="0,0,0,12" />
 
                         <TextBlock Text="内容类型" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <WrapPanel Margin="0,0,0,20">
-                            <CheckBox x:Name="HistoryEventsCheckBox" Content="历史事件" Margin="0,0,18,8"
-                                      FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <CheckBox x:Name="HistoryBirthsCheckBox" Content="出生" Margin="0,0,18,8"
-                                      FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <CheckBox x:Name="HistoryDeathsCheckBox" Content="逝世" Margin="0,0,18,8"
-                                      FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        </WrapPanel>
+                        <StackPanel Margin="0,0,0,24">
+                            <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="HistoryEventsCheckBox" Content="历史事件" Margin="0,0,0,12"
+                                      FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="HistoryBirthsCheckBox" Content="出生" Margin="0,0,0,12"
+                                      FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <ToggleButton Style="{StaticResource SwitchStyle}" x:Name="HistoryDeathsCheckBox" Content="逝世" Margin="0,0,0,12"
+                                      FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </StackPanel>
 
-                        <TextBlock Text="最多显示条数" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="HistoryMaxItemsCombo" Margin="0,0,0,20" Padding="8,6">
+                        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="最多显示条数" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"  VerticalAlignment="Center" /><ComboBox Grid.Column="1" Width="160" x:Name="HistoryMaxItemsCombo" Padding="8,6">
                             <ComboBoxItem Content="5 条" />
                             <ComboBoxItem Content="10 条" />
                             <ComboBoxItem Content="20 条" />
                             <ComboBoxItem Content="全部" />
-                        </ComboBox>
+                        </ComboBox></Grid>
 
-                        <TextBlock Text="最早年份" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="HistoryMinYearCombo" Margin="0,0,0,20" Padding="8,6">
+                        <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><TextBlock Text="最早年份" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"  VerticalAlignment="Center" /><ComboBox Grid.Column="1" Width="160" x:Name="HistoryMinYearCombo" Padding="8,6">
                             <ComboBoxItem Content="不限" />
                             <ComboBoxItem Content="1900 年" />
                             <ComboBoxItem Content="1800 年" />
-                        </ComboBox>
+                        </ComboBox></Grid>
 
                         <TextBlock Text="历史资料已随应用内置，不需要联网获取。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap" />
                     </StackPanel>
 
                     <!-- 跑者 -->
                     <StackPanel x:Name="RunnerPanel" Visibility="Collapsed">
-                        <Grid Margin="0,0,0,18">
+                        <Grid Margin="0,0,0,24">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0"
                                        Text="跑者"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                       FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Center" />
-                            <Button Grid.Column="1"
-                                    x:Name="RunnerVisibilityToggleButton"
-                                    Content="隐藏托盘跑者"
-                                    Padding="10,5"
-                                    Background="{DynamicResource HoverBrush}"
-                                    BorderBrush="{DynamicResource SeparatorBrush}"
-                                    BorderThickness="1"
-                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                    FontSize="{DynamicResource FontSizeFootnote}"
-                                    Cursor="Hand"
-                                    Click="OnToggleRunnerVisibility"
-                                    ToolTip="关闭后托盘改为显示默认图标" />
+                            <ToggleButton Grid.Column="1" x:Name="RunnerVisibilityToggleButton" Content="显示托盘跑者" Style="{StaticResource SwitchStyle}" Click="OnToggleRunnerVisibility" ToolTip="关闭后托盘显示默认图标" />
                         </Grid>
                         <TextBlock Text="点击跑者选中，应用或保存后生效；关闭托盘跑者后将显示默认托盘图标。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,14" />
@@ -1161,8 +1105,8 @@
                     <!-- 关于 -->
                     <StackPanel x:Name="AboutPanel" Visibility="Collapsed">
                         <TextBlock Text="关于"
-                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
                         <TextBlock x:Name="AboutVersionText"
                                    FontSize="{DynamicResource FontSizeBody}"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
@@ -1170,7 +1114,7 @@
                         <TextBlock Text="作者：Chendaqian"
                                    FontSize="{DynamicResource FontSizeBody}"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,0,0,18" />
+                                   Margin="0,0,0,24" />
                         <TextBlock Text="开源库"
                                    FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
@@ -1178,13 +1122,13 @@
                                    FontSize="{DynamicResource FontSizeBody}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
-                                   Margin="0,0,0,18" />
+                                   Margin="0,0,0,24" />
                         <TextBlock Text="天气图标"
                                    FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
                         <TextBlock FontSize="{DynamicResource FontSizeBody}"
                                    TextWrapping="Wrap"
-                                   Margin="0,0,0,18">
+                                   Margin="0,0,0,24">
                             <Run Text="和风天气图标 © QWeather，CC BY 4.0 · "
                                  Foreground="{DynamicResource TextSecondaryBrush}" />
                             <Hyperlink Click="OnQWeatherIconsLinkClick" Cursor="Hand">
@@ -1222,12 +1166,12 @@
                                 HorizontalAlignment="Left"
                                 Padding="14,7"
                                 Background="{DynamicResource TodayAccentBrush}"
-                                Foreground="White"
+                                Foreground="{DynamicResource TextOnAccentBrush}"
                                 BorderThickness="0"
                                 Cursor="Hand"
                                 Click="OnCheckUpdateClick" />
                         <TextBlock x:Name="UpdateStatusText"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,12,0,0" />
@@ -1247,7 +1191,7 @@
                 </Grid.ColumnDefinitions>
                 <!-- 设计时占位；运行时由 SettingsWindow 构造函数注入真实版本号（来自 csproj 的 Version） -->
                 <TextBlock Grid.Column="0"
-                           FontSize="{DynamicResource FontSizeFootnote}"
+                           FontSize="{DynamicResource FontSizeSecondary}"
                            VerticalAlignment="Center">
                     <Run x:Name="FooterVersionText"
                          Text="v1.0.0"
@@ -1282,7 +1226,7 @@
                     <Button Content="保存"
                             Padding="20,6"
                             Background="{DynamicResource TodayAccentBrush}"
-                            Foreground="White"
+                            Foreground="{DynamicResource TextOnAccentBrush}"
                             BorderThickness="0"
                             FontWeight="SemiBold"
                             Cursor="Hand"

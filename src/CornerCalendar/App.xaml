@@ -9,6 +9,8 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Views/Themes/FontSizes.xaml" />
                 <ResourceDictionary Source="Views/Themes/Light.xaml" />
+                <ResourceDictionary Source="Views/Themes/Controls.xaml" />
+                <ResourceDictionary Source="Views/Themes/Icons.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- 任务栏时钟和托盘共用的右键菜单，颜色随主题动态更新。 -->

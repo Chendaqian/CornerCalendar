@@ -79,6 +79,13 @@ jobs:
           Write-Host "程序集版本：$assemblyVersion"
           Write-Host "✓ tag 与程序集版本一致：$tagVersion"
 
+      - name: 从 CHANGELOG 提取版本说明
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = & ./scripts/Get-ReleaseNotes.ps1 -Version $env:APP_VERSION
+          $notes | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'CornerCalendar-release-notes.md') -Encoding utf8
+
       - name: 发布制品
         shell: pwsh
         run: |
@@ -94,32 +101,10 @@ jobs:
           Compress-Archive -Path "release\CornerCalendar-v$version-win-x64-self-contained" -DestinationPath "release\CornerCalendar-v$version-win-x64-self-contained.zip"
           Compress-Archive -Path "release\CornerCalendar-v$version-win-x64-framework" -DestinationPath "release\CornerCalendar-v$version-win-x64-framework.zip"
 
-      - name: 生成提交记录
-        shell: pwsh
-        env:
-          RELEASE_COMMIT: ${{ github.sha }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $previousTag = (& git describe --tags --abbrev=0 "$env:RELEASE_COMMIT^" 2>$null | Out-String).Trim()
-          if ($LASTEXITCODE -eq 0 -and $previousTag) {
-            $commits = @(& git log --no-merges --format='- %s (%h)' "$previousTag..$env:RELEASE_COMMIT")
-          }
-          else {
-            $commits = @(& git log -n 20 --no-merges --format='- %s (%h)' $env:RELEASE_COMMIT)
-          }
-          if ($LASTEXITCODE -ne 0) {
-            throw '读取 Git 提交记录失败。'
-          }
-          if ($commits.Count -eq 0) {
-            $commits = @('- 本版本没有可展示的非合并提交记录。')
-          }
-          @('## 变更内容', '', $commits, '', '## 发布包', '', '- `self-contained`：包含 .NET 运行时。', '- `framework`：需要安装 .NET 8 Desktop Runtime。') |
-            Set-Content -LiteralPath 'release-notes.md' -Encoding utf8
-
       - name: 创建 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: v${{ steps.read_version.outputs.version }}
-          body_path: release-notes.md
+          body_path: ${{ runner.temp }}/CornerCalendar-release-notes.md
           files: |
             release/*.zip

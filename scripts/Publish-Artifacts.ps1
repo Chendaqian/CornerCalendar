@@ -58,8 +58,12 @@ $runningProcesses = @(Get-Process -Name 'CornerCalendar' -ErrorAction SilentlyCo
 foreach ($process in $runningProcesses) {
     Write-Host "==> 检测到 CornerCalendar 正在运行（PID: $($process.Id)），正在关闭..."
     try {
-        Stop-Process -Id $process.Id -Force -ErrorAction Stop
-        Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
+        & $process.Path --command=exit
+        $process.WaitForExit(10000) | Out-Null
+        if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction Stop
+            Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
+        }
     }
     catch {
         throw "无法关闭 CornerCalendar 进程（PID: $($process.Id)）：$($_.Exception.Message)"
@@ -101,6 +105,25 @@ function Publish-Variant {
     # 安全检查：清理目标必须严格位于输出根目录之内
     if (-not $outDir.StartsWith("$OutputRoot\", [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "制品目录超出允许范围，已中止：$outDir"
+    }
+    # 正常退出会卸载 DLL；强制结束时等待原生心跳超时后自卸载。
+    $oldHook = Join-Path $outDir 'ClockTap.dll'
+    $releaseWait = [System.Diagnostics.Stopwatch]::StartNew()
+    while (Test-Path -LiteralPath $oldHook -PathType Leaf) {
+        try {
+            $probe = [System.IO.File]::Open($oldHook, 'Open', 'ReadWrite', 'None')
+            $probe.Dispose()
+            break
+        }
+        catch [System.IO.IOException] {
+            if ($releaseWait.Elapsed.TotalSeconds -ge 8) {
+                throw "ClockTap.dll 仍被占用：$oldHook。已固定加载的旧版需重启 Windows 资源管理器后才能释放。"
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        catch [System.UnauthorizedAccessException] {
+            throw "无法访问 $oldHook，请检查文件权限。"
+        }
     }
     if (Test-Path -LiteralPath $outDir) {
         Write-Host "==> 清理旧制品：$outDir"

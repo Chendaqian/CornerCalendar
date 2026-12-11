@@ -32,6 +32,12 @@ public class AppSettings
     // #2 字体大小偏移（-2, -1, 0, +1, +2）
     public int FontSizeOffset { get; set; } = 2;
 
+    public bool PopupAnimationEnabled { get; set; } = true;
+
+    public int PopupOpenAnimationMilliseconds { get; set; } = 200;
+
+    public int PopupCloseAnimationMilliseconds { get; set; } = 150;
+
     // #3 开机自启动
     public bool AutoStartup { get; set; } = false;
 
@@ -79,17 +85,27 @@ public class AppSettings
     // 是否替换任务栏时钟的显示文本（两行：时间/日期，可含秒、星期、农历）
     public bool TaskbarClockReplaceText { get; set; } = true;
 
-    // 任务栏时钟第一行是否显示秒
-    public bool TaskbarClockShowSeconds { get; set; } = true;
+    // 0 = 全部自定义，1 = 指定显示器，2 = 全部系统时间。
+    public TaskbarClockDisplayMode TaskbarClockDisplayMode { get; set; } = TaskbarClockDisplayMode.AllCustom;
 
-    // 接管期间为让系统按秒重绘而临时打开的“显示秒”，记录用户原本的值；应用异常退出后用于还原
-    public int? TaskbarClockShowSecondsOriginal { get; set; }
+    // 按显示器硬件标识保存例外，缺省或新增显示器使用自定义格式。
+    public Dictionary<string, TaskbarClockMonitorMode> TaskbarClockMonitorModes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // 任务栏时钟第一行是否显示星期
-    public bool TaskbarClockShowWeekday { get; set; } = true;
+    public TaskbarClockMonitorMode GetClockMode(string monitorId)
+    {
+        if (!TaskbarClockReplaceText || TaskbarClockDisplayMode == TaskbarClockDisplayMode.System)
+            return TaskbarClockMonitorMode.System;
+        if (TaskbarClockDisplayMode == TaskbarClockDisplayMode.AllCustom)
+            return TaskbarClockMonitorMode.Custom;
 
-    // 任务栏时钟第二行是否显示农历
-    public bool TaskbarClockShowLunar { get; set; } = true;
+        return TaskbarClockMonitorModes?.TryGetValue(monitorId, out TaskbarClockMonitorMode mode) == true
+            && Enum.IsDefined(mode) ? mode : TaskbarClockMonitorMode.Custom;
+    }
+
+    public bool UsesCustomClock(string monitorId) => GetClockMode(monitorId) == TaskbarClockMonitorMode.Custom;
+
+    // 用户输入的任务栏时间与日期模板
+    public string TaskbarClockFormat { get; set; } = TaskbarClockTextComposer.DefaultFormat;
 
     // 任务栏时钟字号（DIP）
     public int TaskbarClockFontSize { get; set; } = 12;

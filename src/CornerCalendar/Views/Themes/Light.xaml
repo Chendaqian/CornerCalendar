@@ -144,4 +144,5 @@
         <GradientStop Color="#FFFAFBFC" Offset="1" />
     </LinearGradientBrush>
     <!-- 指标行底框：半透明白，压在渐变上仍保持通透 -->
+    <SolidColorBrush x:Key="SwitchThumbBrush" Color="#FFFFFFFF" />
 </ResourceDictionary>

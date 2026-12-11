@@ -41,6 +41,11 @@ public static class TaskbarClockHelper
         @"^\s*(?:时钟|clock)?\s*\d{1,2}:\d{2}",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // 系统为时钟按钮添加本地化前缀，其后是用户可自由编辑的显示文本。
+    private static readonly Regex ClockNamePrefix = new(
+        @"^\s*(?:时钟|clock)(?:\s|[:：]|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly object Sync = new();
 
     private static TaskbarClockTarget[] _cachedTargets = [];
@@ -176,6 +181,17 @@ public static class TaskbarClockHelper
     public static bool LooksLikeClockText(string? name)
         => !string.IsNullOrWhiteSpace(name) && ClockTextPattern.IsMatch(name);
 
+    internal static bool IsClockCandidate(string className, string? name)
+    {
+        if (className == LegacyClockClassName)
+            return true;
+
+        if (className == XamlClockClassName && name != null && ClockNamePrefix.IsMatch(name))
+            return true;
+
+        return LooksLikeClockText(name);
+    }
+
     private static TaskbarClockTarget[] Locate()
     {
         List<TaskbarClockTarget> targets = [];
@@ -208,6 +224,22 @@ public static class TaskbarClockHelper
 
         return [.. targets];
     }
+
+    /// <summary>
+    /// 通知所有任务栏重新读取并显示时钟文本。
+    /// </summary>
+    public static void RefreshClockDisplay()
+    {
+        foreach (IntPtr taskbar in EnumerateTaskbarWindows())
+        {
+            _ = SendMessageTimeoutW(taskbar, 0x001A, IntPtr.Zero, "TraySettings", 0x0002, 250, out _);
+            _ = SendMessageTimeoutW(taskbar, 0x001E, IntPtr.Zero, null, 0x0002, 250, out _);
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr wParam,
+        string? lParam, uint flags, uint timeout, out IntPtr result);
 
     /// <summary>枚举主任务栏与各副屏任务栏窗口。</summary>
     private static List<IntPtr> EnumerateTaskbarWindows()
@@ -264,11 +296,7 @@ public static class TaskbarClockHelper
                 {
                     AutomationElement.AutomationElementInformation info = candidate.Current;
 
-                    // 只有可访问名形如时间的元素才算时钟：SystemTray.NormalButton 等按钮同样使用
-                    // SystemTrayIcon 作为 AutomationId，必须靠文案排除。
-                    bool isLegacyClockWindow =
-                        string.Equals(info.ClassName, LegacyClockClassName, StringComparison.Ordinal);
-                    if (!isLegacyClockWindow && !LooksLikeClockText(info.Name))
+                    if (!IsClockCandidate(info.ClassName, info.Name))
                         continue;
 
                     System.Windows.Rect rect = info.BoundingRectangle;
@@ -366,7 +394,7 @@ public static class TaskbarClockHelper
     /// 临时切到 Per-Monitor V2 感知，保证 GetWindowRect / GetMonitorInfo 返回物理像素。
     /// 进程本身已感知时仍一致，只是冗余。
     /// </summary>
-    private readonly struct PerMonitorDpiScope : IDisposable
+    internal readonly struct PerMonitorDpiScope : IDisposable
     {
         private readonly IntPtr _previous;
         private readonly bool _applied;

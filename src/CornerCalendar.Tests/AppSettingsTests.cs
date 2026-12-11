@@ -14,6 +14,35 @@ public class AppSettingsTests
     };
 
     [Fact]
+    public void 旧配置和恢复默认均启用原有动画时长()
+    {
+        AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonOptions)!;
+        foreach (AppSettings settings in new[] { legacy, AppSettings.CreateDefaults() })
+        {
+            Assert.True(settings.PopupAnimationEnabled);
+            Assert.Equal(200, settings.PopupOpenAnimationMilliseconds);
+            Assert.Equal(150, settings.PopupCloseAnimationMilliseconds);
+        }
+    }
+
+    [Fact]
+    public void 动画开关与两种时长可独立保存()
+    {
+        AppSettings settings = new AppSettings
+        {
+            PopupAnimationEnabled = false,
+            PopupOpenAnimationMilliseconds = 0,
+            PopupCloseAnimationMilliseconds = 2000
+        };
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        AppSettings restored = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)!;
+
+        Assert.False(restored.PopupAnimationEnabled);
+        Assert.Equal(0, restored.PopupOpenAnimationMilliseconds);
+        Assert.Equal(2000, restored.PopupCloseAnimationMilliseconds);
+    }
+
+    [Fact]
     public void 新建设置默认值来自内置默认配置文件()
     {
         AppSettings settings = AppSettings.CreateDefaults();

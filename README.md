@@ -30,7 +30,8 @@ CornerCalendar is a Windows calendar utility that replaces the taskbar calendar 
 - Optional weather summary at the top of the calendar, with IP-based automatic location or manually configured cities. Multiple cities can be switched from the main panel. Weather is prefetched in the background, cached locally, and refreshed at a configurable 30/60/120/240-minute interval (120 minutes by default).
 - Animated tray runner inspired by [RunCat365](https://github.com/runcat-dev/RunCat365) with 40 bundled runners from [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/): animation speed follows CPU load, dark themes are recolored automatically, and a settings tab previews and selects runners.
 - Tray context menu, startup option, light/dark/follow-system themes, configurable font size, and settings/about/update pages.
-- The taskbar is never covered or modified: every display keeps the native Windows taskbar clock and notification center.
+- Custom taskbar time is enabled on all displays by default. In Settings → General, choose custom time, Windows time, or hidden time for each display. Templates support spaces, line breaks, weekdays, and lunar dates. Windows controls its own clock format and seconds; exiting restores native clocks.
+- No taskbar overlay windows or system file changes. On Windows 11, per-display settings require an initial download of Microsoft public symbols, cached for offline use. Windows updates may require a new download.
 
 ## Requirements
 
@@ -76,9 +77,10 @@ The artifacts are written to `release/` and are not committed to the repository.
 Release procedure:
 
 1. Update `<Version>` in `src/CornerCalendar/CornerCalendar.csproj`.
-2. Run `pwsh scripts/Publish-Release.ps1` to build the current assembly, commit and push the current branch, create the matching `v<Version>` tag, and push it to GitHub.
+2. Add the matching version to `CHANGELOG.md` using a heading such as `## 1.4.0 - 2026-12-12` and a nonempty change list.
+3. Run `pwsh scripts/Publish-Release.ps1` to build the current assembly, commit and push the current branch, create the matching `v<Version>` tag, and push it to GitHub.
 
-The workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml) validates the tag, builds both packages, uploads them, and creates a GitHub Release named `v<Version>` with the change list. Use `-WhatIf` to preview the version, pending changes, and tag without committing or pushing. Add `-WaitForRelease` to wait for and verify the Release after the tag is pushed (run `gh auth login` first).
+The workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml) validates the tag, builds both packages, uploads them, and creates a GitHub Release named `v<Version>` with the complete matching section from CHANGELOG.md. Both the local script and CI stop if the file or version section is missing, the version is duplicated, the date is invalid, or the body is empty. Use `-WhatIf` to preview the version, release notes, pending changes, and tag without committing or pushing. Add `-WaitForRelease` to wait for and verify the Release after the tag is pushed (run `gh auth login` first).
 
 ## Data And Privacy
 
@@ -92,6 +94,8 @@ CornerCalendar stores settings, calendar caches, weather cache, and error logs u
 Weather automatic location uses a public IP geolocation service. Manually configured cities use Open-Meteo geocoding or the QWeather GeoAPI, depending on the selected provider. Calendar URLs configured by the user are requested directly by the application.
 
 ## Configuration
+
+Settings → General provides a main window animation switch and separate opening and closing durations from 0 to 2000 milliseconds. Defaults are 200 ms for opening and 150 ms for closing. A value of 0 completes the transition immediately. Animations also follow the Windows animation effects setting.
 
 The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
 

@@ -144,4 +144,5 @@
         <GradientStop Color="#FF2D2D2D" Offset="1" />
     </LinearGradientBrush>
     <!-- 指标行底框：深色主题下用极低透明度白色，保持“玻璃胶囊”质感 -->
+    <SolidColorBrush x:Key="SwitchThumbBrush" Color="#FFFFFFFF" />
 </ResourceDictionary>

@@ -62,6 +62,19 @@ public class ScreenRectTests
 public class TaskbarClockHelperTests
 {
     [Theory]
+    [InlineData("SystemTray.OmniButton", "时钟 12-11  19:09:42\n 冬月初三   周五 ", true)]
+    [InlineData("SystemTray.OmniButton", "时钟 冬月初三", true)]
+    [InlineData("SystemTray.OmniButton", "Clock  Friday", true)]
+    [InlineData("SystemTray.OmniButton", "通知中心", false)]
+    [InlineData("SystemTray.NormalButton", "时钟 提醒", false)]
+    [InlineData("SystemTray.ShowDesktopButton", "显示桌面", false)]
+    [InlineData("TrayClockWClass", "", true)]
+    public void 自定义文本仍能定位时钟并排除相邻按钮(string className, string name, bool expected)
+    {
+        Assert.Equal(expected, TaskbarClockHelper.IsClockCandidate(className, name));
+    }
+
+    [Theory]
     [InlineData("时钟 11:14\n‎2026/‎12/‎10", true)]
     [InlineData("11:14:53", true)]
     [InlineData("Clock 09:05", true)]

@@ -7,6 +7,8 @@
          基准值与 PopupWindow.FontSizeResources 保持一致。 -->
     <s:Double x:Key="FontSizeHero">20</s:Double>
     <!-- 主面板温度大字 -->
+    <s:Double x:Key="FontSizeWeatherMetric">11</s:Double>
+    <!-- 天气辅助指标 -->
     <s:Double x:Key="FontSizeHeading">18</s:Double>
     <!-- 月份导航箭头 -->
     <s:Double x:Key="FontSizePreviewLarge">17</s:Double>
@@ -27,6 +29,6 @@
     <!-- End 标记 -->
     <s:Double x:Key="FontSizeLunar">8</s:Double>
     <!-- 农历 -->
-    <s:Double x:Key="FontSizeCalendarInfo">7.5</s:Double>
+    <s:Double x:Key="FontSizeCalendarInfo">9</s:Double>
     <!-- 节气/法定节假日 -->
 </ResourceDictionary>

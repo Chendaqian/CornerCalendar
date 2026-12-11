@@ -37,30 +37,23 @@ public static class LunarCalendarHelper
     /// </summary>
     public static string GetLunarMonthDayText(DateTime date)
     {
-        try
-        {
-            if (date < _calendar.MinSupportedDateTime || date > _calendar.MaxSupportedDateTime)
-                return string.Empty;
+        (string month, string day, _) = GetLunarParts(date);
+        return day == "初一" ? month : month + day;
+    }
 
-            int month = _calendar.GetMonth(date);
-            int day = _calendar.GetDayOfMonth(date);
+    internal static (string Month, string Day, string Zodiac) GetLunarParts(DateTime date)
+    {
+        if (date < _calendar.MinSupportedDateTime || date > _calendar.MaxSupportedDateTime)
+            return (string.Empty, string.Empty, string.Empty);
 
-            int leapMonth = _calendar.GetLeapMonth(_calendar.GetYear(date));
-            bool isLeapMonth = leapMonth > 0 && month == leapMonth;
-            int normalMonth = leapMonth > 0 && month >= leapMonth ? month - 1 : month;
+        int year = _calendar.GetYear(date);
+        int month = _calendar.GetMonth(date);
+        int leap = _calendar.GetLeapMonth(year);
+        int index = leap > 0 && month >= leap ? month - 1 : month;
+        string monthName = (month == leap ? "闰" : string.Empty) + _monthNames[index];
+        char animal = "鼠牛虎兔龙蛇马羊猴鸡狗猪"[(year - 4) % 12];
 
-            if (normalMonth <= 0 || normalMonth >= _monthNames.Length || day <= 0 || day >= _dayNames.Length)
-                return string.Empty;
-
-            string prefix = isLeapMonth ? "闰" : string.Empty;
-            return day == 1
-                ? prefix + _monthNames[normalMonth]
-                : prefix + _monthNames[normalMonth] + _dayNames[day];
-        }
-        catch
-        {
-            return string.Empty;
-        }
+        return (monthName, _dayNames[_calendar.GetDayOfMonth(date)], $"{animal}年");
     }
 
     /// <summary>

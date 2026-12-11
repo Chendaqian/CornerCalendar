@@ -497,7 +497,7 @@ public partial class App : Application
         {
             if (_popup != null && _popup.IsVisible)
             {
-                _popup.Activate();
+                _popup.ShowPopup(monitor);
                 return;
             }
 
@@ -564,7 +564,7 @@ public partial class App : Application
                 _popup.Closed += (_, _) => _popup = null;
             }
 
-            if (_popup.IsVisible)
+            if (_popup.IsPopupOpen)
                 _popup.HidePopup();
             else
                 _popup.ShowPopup(monitor);

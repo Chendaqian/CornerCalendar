@@ -5,15 +5,29 @@
 // 关键点（来自对 Windows 11 26300 的实测）：
 //   - 可见的时钟文本由 SystemTray.dll 调用 GetTimeFormatEx(fmt=nullptr, flags=0x2/0x6)
 //     和 GetDateFormatEx(fmt=nullptr, flags=0x41) 生成，调用者是 SystemTray.dll。
-//   - 因此只需替换这两个调用的返回值，系统自带的两个 TextBlock 会原样渲染我们的文本，
-//     不需要创建/挂接任何 XAML 元素，也不会出现“每秒闪回系统样式”。
-//   - 判定调用方用栈回溯，不依赖 SystemTray.dll 的具体偏移，版本升级后仍然可用。
+//   - 全部显示器自定义时替换这两个调用的返回值；按屏设置通过原生 XAML 时钟文本和可见性实现，
+//     关闭或退出时撤销属性回调并恢复文本、绑定和可见性，不创建额外窗口或元素。
+//   - 转发入口传递原始调用地址，用模块归属识别 SystemTray.dll，不依赖具体函数偏移。
 #include <windows.h>
 #include <psapi.h>
 #include <intrin.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <memory>
+#include <string>
+#include <vector>
+#include <dbghelp.h>
+#include <winhttp.h>
+#include <unknwn.h>
+#undef GetCurrentTime
+#include <winrt/Windows.UI.Xaml.h>
+#include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Data.h>
+#include <winrt/Windows.UI.Xaml.Media.h>
 #include "ClockTextShared.h"
+#pragma comment(lib, "windowsapp.lib")
+#pragma comment(lib, "dbghelp.lib")
+#pragma comment(lib, "winhttp.lib")
 
 #define CLOCKTAP_MAX_PATCHES 512
 #define CLOCKTAP_MAX_CLOCKS 8
@@ -35,11 +49,101 @@ namespace
 		ULONG_PTR original;
 	};
 
+	// 独立的 x64 入口跳板在卸载后继续转发到系统函数，容纳已经读到旧入口的线程。
+	struct CallbackRelay
+	{
+		void* target;
+		volatile LONG active;
+		RUNTIME_FUNCTION unwind;
+		BYTE unwindInfo[8];
+		BYTE* entry;
+		CallbackRelay* next;
+	};
+
+	CallbackRelay* g_relays;
+
+	CallbackRelay* CreateRelay(void* callback, int argumentCount, bool forwardCaller = false)
+	{
+		BYTE* allocation = static_cast<BYTE*>(VirtualAlloc(nullptr, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+		if (!allocation)
+			return nullptr;
+		CallbackRelay* relay = reinterpret_cast<CallbackRelay*>(allocation + 4096);
+		relay->target = callback;
+		relay->entry = allocation;
+		BYTE* code = allocation;
+		// x64 ABI：72 字节栈帧，包含 shadow space、栈参数并保持 16 字节对齐。
+		const BYTE prologue[] = { 0x48, 0x83, 0xEC, 0x48, 0x49, 0xBB };
+		memcpy(code, prologue, sizeof(prologue));
+		code += sizeof(prologue);
+		memcpy(code, &relay, sizeof(relay));
+		code += sizeof(relay);
+		const BYTE increment[] = { 0xF0, 0x41, 0xFF, 0x43, 0x08 };
+		memcpy(code, increment, sizeof(increment));
+		code += sizeof(increment);
+		for (int index = 4; index < argumentCount; ++index)
+		{
+			const BYTE load[] = { 0x48, 0x8B, 0x84, 0x24 };
+			memcpy(code, load, sizeof(load));
+			code += sizeof(load);
+			DWORD offset = 0x48 + 8 + index * 8;
+			memcpy(code, &offset, sizeof(offset));
+			code += sizeof(offset);
+			const BYTE store[] = { 0x48, 0x89, 0x44, 0x24, static_cast<BYTE>(index * 8) };
+			memcpy(code, store, sizeof(store));
+			code += sizeof(store);
+		}
+		// 原始返回地址位于转发入口的栈帧之上，作为额外参数传给格式化钩子。
+		// RtlCaptureStackBackTrace 在部分系统上会停止于动态代码，不能据此识别调用方。
+		if (forwardCaller)
+		{
+			const BYTE caller[] = { 0x48, 0x8B, 0x44, 0x24, 0x48,
+				0x48, 0x89, 0x44, 0x24, static_cast<BYTE>(argumentCount * 8) };
+			memcpy(code, caller, sizeof(caller));
+			code += sizeof(caller);
+		}
+		const BYTE call[] = { 0x41, 0xFF, 0x13, 0x49, 0xBB };
+		memcpy(code, call, sizeof(call));
+		code += sizeof(call);
+		memcpy(code, &relay, sizeof(relay));
+		code += sizeof(relay);
+		const BYTE epilogue[] = { 0xF0, 0x41, 0xFF, 0x4B, 0x08, 0x48, 0x83, 0xC4, 0x48, 0xC3 };
+		memcpy(code, epilogue, sizeof(epilogue));
+		code += sizeof(epilogue);
+		const BYTE unwind[] = { 1, 4, 1, 0, 4, 0x82, 0, 0 }; // UWOP_ALLOC_SMALL，72 字节
+		memcpy(relay->unwindInfo, unwind, sizeof(unwind));
+		relay->unwind.BeginAddress = 0;
+		relay->unwind.EndAddress = static_cast<DWORD>(code - allocation);
+		relay->unwind.UnwindData = static_cast<DWORD>(reinterpret_cast<BYTE*>(relay->unwindInfo) - allocation);
+		// 供撤销后的临时消息钩子安全返回零。
+		allocation[256] = 0x31;
+		allocation[257] = 0xC0;
+		allocation[258] = 0xC3;
+		DWORD protect = 0;
+		if (!VirtualProtect(allocation, 4096, PAGE_EXECUTE_READ, &protect))
+		{
+			VirtualFree(allocation, 0, MEM_RELEASE);
+			return nullptr;
+		}
+		FlushInstructionCache(GetCurrentProcess(), allocation, 4096);
+		if (!RtlAddFunctionTable(&relay->unwind, 1, reinterpret_cast<DWORD64>(allocation)))
+		{
+			VirtualFree(allocation, 0, MEM_RELEASE);
+			return nullptr;
+		}
+
+		relay->next = g_relays;
+		g_relays = relay;
+
+		return relay;
+	}
+
+	CallbackRelay* g_timeRelay;
+	CallbackRelay* g_dateRelay;
+	volatile LONG g_stop;
 	HMODULE g_module;
 	ClockTapShared* g_shared;
 	PFN_GET_TIME_FORMAT_EX g_timeFormat;
 	PFN_GET_DATE_FORMAT_EX g_dateFormat;
-	HMODULE g_systemTray;
 	IatPatch g_patches[CLOCKTAP_MAX_PATCHES];
 	volatile LONG g_patchCount;
 	volatile LONG g_installed;
@@ -48,11 +152,13 @@ namespace
 	HANDLE g_section;
 	SRWLOCK g_mapLock = SRWLOCK_INIT;
 	volatile LONG g_isWindows11;
+	volatile LONG g_perMonitorXaml;
 
 	// Win10：explorer 里的 TrayClockWClass 子窗口。DLL 注入后子类化这些窗口，WM_PAINT 自绘两行文本。
 	struct LegacyClock
 	{
 		HWND hwnd;
+		CallbackRelay* relay;
 		WNDPROC oldProc;
 		int originalWidth;
 		int currentWidth;
@@ -63,6 +169,8 @@ namespace
 		HFONT dateFont;
 		volatile LONG active;
 		volatile LONG timerInstalled;
+		bool hidden;
+		bool originallyVisible;
 	};
 
 	LegacyClock g_clocks[CLOCKTAP_MAX_CLOCKS];
@@ -115,27 +223,14 @@ namespace
 		CloseHandle(file);
 	}
 
-	bool CallerIsSystemTray()
+	bool CallerIsSystemTray(const void* caller)
 	{
-		if (!g_systemTray)
-		{
-			g_systemTray = GetModuleHandleW(L"SystemTray.dll");
-		}
-		if (!g_systemTray)
-			return false;
+		HMODULE module = nullptr;
+		HMODULE tray = GetModuleHandleW(L"SystemTray.dll");
 
-		void* frames[6] = {};
-		USHORT count = RtlCaptureStackBackTrace(1, _countof(frames), frames, nullptr);
-		for (USHORT i = 0; i < count; ++i)
-		{
-			HMODULE module = nullptr;
-			if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-				reinterpret_cast<LPCWSTR>(frames[i]), &module) && module == g_systemTray)
-			{
-				return true;
-			}
-		}
-		return false;
+		return tray && GetModuleHandleExW(
+			GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+			reinterpret_cast<LPCWSTR>(caller), &module) && module == tray;
 	}
 
 	struct SharedSnapshot
@@ -149,6 +244,8 @@ namespace
 		WCHAR fontFamily[CLOCKTAP_FONT_CAPACITY];
 		WCHAR timeLine[CLOCKTAP_LINE_CAPACITY];
 		WCHAR dateLine[CLOCKTAP_LINE_CAPACITY];
+		LONG monitorCount;
+		ClockMonitorFormat monitors[CLOCKTAP_MAX_MONITORS];
 	};
 
 	// 读取共享内存：定长字符串；version 为序列锁，读写期间版本变化就放弃本次接管。
@@ -175,6 +272,8 @@ namespace
 		snapshot.fontSize = shared->fontSize;
 		snapshot.textAlign = shared->textAlign;
 		snapshot.textColor = shared->textColor;
+		snapshot.monitorCount = shared->monitorCount;
+		memcpy(snapshot.monitors, shared->monitors, sizeof(snapshot.monitors));
 		wcsncpy_s(snapshot.fontFamily, _countof(snapshot.fontFamily), shared->fontFamily, _TRUNCATE);
 		wcsncpy_s(snapshot.timeLine, _countof(snapshot.timeLine), shared->timeLine, _TRUNCATE);
 		wcsncpy_s(snapshot.dateLine, _countof(snapshot.dateLine), shared->dateLine, _TRUNCATE);
@@ -202,6 +301,24 @@ namespace
 		ReleaseSRWLockShared(&g_mapLock);
 		snapshot.usable = usable;
 		return usable;
+	}
+
+	LONG MonitorFormat(HWND window, const SharedSnapshot& snapshot)
+	{
+		MONITORINFOEXW info = {};
+		info.cbSize = sizeof(info);
+		if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info))
+			return 1;
+		for (LONG i = 0; i < snapshot.monitorCount && i < CLOCKTAP_MAX_MONITORS; ++i)
+			if (_wcsnicmp(info.szDevice, snapshot.monitors[i].deviceName, 32) == 0)
+				return snapshot.monitors[i].mode;
+
+		return 1;
+	}
+
+	bool UseCustomFormat(HWND window, const SharedSnapshot& snapshot)
+	{
+		return MonitorFormat(window, snapshot) == 1;
 	}
 
 	bool ReadSharedLine(wchar_t* timeLine, size_t timeCapacity, wchar_t* dateLine, size_t dateCapacity)
@@ -232,11 +349,11 @@ namespace
 		return required;
 	}
 
-	int WINAPI HookGetTimeFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity)
+	int WINAPI HookGetTimeFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity, const void* caller)
 	{
 		__try
 		{
-			if (format == nullptr && CallerIsSystemTray())
+			if (!g_perMonitorXaml && format == nullptr && CallerIsSystemTray(caller))
 			{
 				wchar_t timeLine[CLOCKTAP_LINE_CAPACITY] = {};
 				wchar_t dateLine[CLOCKTAP_LINE_CAPACITY] = {};
@@ -254,12 +371,12 @@ namespace
 		return g_timeFormat(locale, flags, time, format, out, capacity);
 	}
 
-	int WINAPI HookGetDateFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity, LPCWSTR calendar)
+	int WINAPI HookGetDateFormatEx(LPCWSTR locale, DWORD flags, const SYSTEMTIME* time, LPCWSTR format, LPWSTR out, int capacity, LPCWSTR calendar, const void* caller)
 	{
 		__try
 		{
 			// 0x41 = DATE_SHORTDATE | DATE_AUTOLAYOUT，正是任务栏时钟第二行；长日期（0x42，悬停提示等）保持系统行为。
-			if (format == nullptr && flags == 0x41 && CallerIsSystemTray())
+			if (!g_perMonitorXaml && format == nullptr && flags == 0x41 && CallerIsSystemTray(caller))
 			{
 				wchar_t timeLine[CLOCKTAP_LINE_CAPACITY] = {};
 				wchar_t dateLine[CLOCKTAP_LINE_CAPACITY] = {};
@@ -305,9 +422,9 @@ namespace
 				const char* name = reinterpret_cast<const char*>(import->Name);
 				ULONG_PTR hook = 0;
 				if (strcmp(name, "GetTimeFormatEx") == 0)
-					hook = reinterpret_cast<ULONG_PTR>(&HookGetTimeFormatEx);
+					hook = reinterpret_cast<ULONG_PTR>(g_timeRelay->entry);
 				else if (strcmp(name, "GetDateFormatEx") == 0)
-					hook = reinterpret_cast<ULONG_PTR>(&HookGetDateFormatEx);
+					hook = reinterpret_cast<ULONG_PTR>(g_dateRelay->entry);
 				if (hook == 0)
 					continue;
 
@@ -323,7 +440,7 @@ namespace
 				{
 					g_patches[index].slot = slot;
 					g_patches[index].original = *slot;
-					*slot = hook;
+					InterlockedExchangePointer(reinterpret_cast<void* volatile*>(slot), reinterpret_cast<void*>(hook));
 				}
 				else
 				{
@@ -371,14 +488,14 @@ namespace
 		LONG count = g_patchCount;
 		for (LONG i = 0; i < count; ++i)
 		{
-			if (g_patches[i].slot && *g_patches[i].slot != g_patches[i].original)
+			DWORD protect = 0;
+			ULONG_PTR* slot = g_patches[i].slot;
+			if (slot && VirtualProtect(slot, sizeof(ULONG_PTR), PAGE_READWRITE, &protect))
 			{
-				DWORD protect = 0;
-				if (VirtualProtect(g_patches[i].slot, sizeof(ULONG_PTR), PAGE_READWRITE, &protect))
-				{
-					*g_patches[i].slot = g_patches[i].original;
-					VirtualProtect(g_patches[i].slot, sizeof(ULONG_PTR), protect, &protect);
-				}
+				void* original = reinterpret_cast<void*>(g_patches[i].original);
+				InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(slot), original, g_timeRelay->entry);
+				InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(slot), original, g_dateRelay->entry);
+				VirtualProtect(slot, sizeof(ULONG_PTR), protect, &protect);
 			}
 		}
 		Log(L"UNINSTALL patches=%d", count);
@@ -616,7 +733,14 @@ namespace
 			return;
 
 		SharedSnapshot snapshot = {};
-		bool custom = ReadSharedSnapshot(snapshot) && snapshot.visible;
+		bool usable = ReadSharedSnapshot(snapshot);
+		bool hide = usable && MonitorFormat(clock->hwnd, snapshot) == 2;
+		if (hide != clock->hidden)
+		{
+			ShowWindow(clock->hwnd, hide ? SW_HIDE : (clock->originallyVisible ? SW_SHOWNOACTIVATE : SW_HIDE));
+			clock->hidden = hide;
+		}
+		bool custom = usable && !hide && snapshot.visible && UseCustomFormat(clock->hwnd, snapshot);
 		if (!custom)
 		{
 			if (GetClockWidth(clock) != clock->originalWidth)
@@ -658,7 +782,7 @@ namespace
 			return;
 
 		SharedSnapshot snapshot = {};
-		if (!ReadSharedSnapshot(snapshot) || !snapshot.visible)
+		if (!ReadSharedSnapshot(snapshot) || !snapshot.visible || !UseCustomFormat(clock->hwnd, snapshot))
 			return;
 
 		UINT dpi = GetWindowDpiSafe(clock->hwnd);
@@ -768,16 +892,20 @@ namespace
 		case CLOCKTAP_MSG_UNINSTALL:
 		{
 			KillTimer(hwnd, CLOCKTAP_CLOCK_TIMER);
+			if (clock->hidden && clock->originallyVisible)
+				ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+			clock->hidden = false;
 			InterlockedExchange(&clock->timerInstalled, 0);
 			if (clock->currentWidth != clock->originalWidth)
 				ResizeClock(clock, clock->originalWidth);
 
 			WNDPROC oldProc = clock->oldProc;
+			InterlockedExchangePointer(&clock->relay->target, reinterpret_cast<void*>(oldProc));
 			InterlockedExchange(&clock->active, 0);
 			clock->hwnd = nullptr;
 			clock->oldProc = nullptr;
 			DeleteClockFonts(clock);
-			if (GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(LegacyClockProc))
+			if (GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(clock->relay->entry))
 				SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(oldProc));
 			InvalidateRect(hwnd, nullptr, TRUE);
 			Log(L"LEGACY-UNINSTALL hwnd=%p", hwnd);
@@ -799,6 +927,9 @@ namespace
 			break;
 		case WM_DESTROY:
 			KillTimer(hwnd, CLOCKTAP_CLOCK_TIMER);
+			if (clock->hidden && clock->originallyVisible)
+				ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+			clock->hidden = false;
 			InterlockedExchange(&clock->timerInstalled, 0);
 			// 保留记录，等 WM_NCDESTROY 先把消息转发给原窗口过程后再退役；
 			// 否则这里清掉 active 会让 NCDESTROY 找不到 oldProc，跳过一次清理。
@@ -808,6 +939,7 @@ namespace
 			LRESULT result = CallWindowProcW(clock->oldProc, hwnd, message, wParam, lParam);
 			clock->active = 0;
 			clock->hwnd = nullptr;
+			InterlockedExchangePointer(&clock->relay->target, reinterpret_cast<void*>(clock->oldProc));
 			clock->oldProc = nullptr;
 			InterlockedExchange(&clock->timerInstalled, 0);
 			DeleteClockFonts(clock);
@@ -845,7 +977,7 @@ namespace
 				index = i;
 		}
 
-		if (index == -2 || oldProc == LegacyClockProc)
+		if (index == -2 || (index >= 0 && g_clocks[index].relay && oldProc == reinterpret_cast<WNDPROC>(g_clocks[index].relay->entry)))
 		{
 			// 窗口过程已经是自己的子类化过程：再设一次会让 oldProc 指向自己，转发消息时无限递归。
 			ReleaseSRWLockExclusive(&g_clockLock);
@@ -861,6 +993,12 @@ namespace
 		{
 			LegacyClock* clock = &g_clocks[index];
 			DeleteClockFonts(clock);
+			clock->relay = CreateRelay(reinterpret_cast<void*>(LegacyClockProc), 4);
+			if (!clock->relay)
+			{
+				ReleaseSRWLockExclusive(&g_clockLock);
+				return;
+			}
 			clock->hwnd = hwnd;
 			clock->oldProc = oldProc;
 			clock->originalWidth = 0;
@@ -869,6 +1007,8 @@ namespace
 			clock->dpi = 0;
 			clock->fontFamily[0] = L'\0';
 			clock->timerInstalled = 0;
+			clock->hidden = false;
+			clock->originallyVisible = IsWindowVisible(hwnd) != FALSE;
 			clock->active = 1;
 		}
 		ReleaseSRWLockExclusive(&g_clockLock);
@@ -884,7 +1024,7 @@ namespace
 		}
 		g_clocks[index].dpi = GetWindowDpiSafe(hwnd);
 
-		SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(LegacyClockProc));
+		SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_clocks[index].relay->entry));
 		// 定时器由窗口所属线程安装：这里只投递消息，等待 LegacyClockProc 处理。
 		if (!PostMessageW(hwnd, CLOCKTAP_MSG_INSTALL, 0, 0))
 		{
@@ -959,15 +1099,88 @@ namespace
 		Log(L"LEGACY-UNINSTALL count=%d", count);
 	}
 
+	bool HostIsRunning()
+	{
+		AcquireSRWLockShared(&g_mapLock);
+		bool enabled = g_shared && g_shared->enabled != 0;
+		LONG version = g_shared ? g_shared->version : 0;
+		ReleaseSRWLockShared(&g_mapLock);
+		if (version != g_lastVersion)
+		{
+			g_lastVersion = version;
+			g_lastChange = GetTickCount64();
+		}
+
+		return enabled && GetTickCount64() - g_lastChange <= 5000;
+	}
+
+	void ReleaseCallbacks()
+	{
+		if (g_timeRelay)
+			InterlockedExchangePointer(&g_timeRelay->target, reinterpret_cast<void*>(g_timeFormat));
+		if (g_dateRelay)
+			InterlockedExchangePointer(&g_dateRelay->target, reinterpret_cast<void*>(g_dateFormat));
+		Uninstall();
+		bool pending;
+		do
+		{
+			UninstallLegacyClocks();
+			pending = false;
+			for (LONG i = 0; i < g_clockCount; ++i)
+			{
+				LegacyClock* clock = &g_clocks[i];
+				if (clock->active && !IsWindow(clock->hwnd))
+				{
+					InterlockedExchangePointer(&clock->relay->target, reinterpret_cast<void*>(clock->oldProc));
+					clock->active = 0;
+				}
+				pending = pending || clock->active != 0;
+			}
+			if (pending)
+				Sleep(100);
+		} while (pending);
+
+		for (;;)
+		{
+			LONG active = 0;
+			for (CallbackRelay* relay = g_relays; relay; relay = relay->next)
+				active += relay->active;
+			if (active == 0)
+				break;
+			Sleep(10);
+		}
+
+		for (LONG i = 0; i < g_clockCount; ++i)
+			DeleteClockFonts(&g_clocks[i]);
+		AcquireSRWLockExclusive(&g_mapLock);
+		if (g_shared)
+			UnmapViewOfFile(g_shared);
+		if (g_section)
+			CloseHandle(g_section);
+		g_shared = nullptr;
+		g_section = nullptr;
+		ReleaseSRWLockExclusive(&g_mapLock);
+	}
+
+	BOOL CALLBACK RefreshTaskbarClock(HWND hwnd, LPARAM)
+	{
+		wchar_t className[64] = {};
+		GetClassNameW(hwnd, className, _countof(className));
+		if (wcscmp(className, L"Shell_TrayWnd") == 0 || wcscmp(className, L"Shell_SecondaryTrayWnd") == 0)
+			PostMessageW(hwnd, WM_TIMECHANGE, 0, 0);
+
+		return TRUE;
+	}
+
+#include "ClockXaml.h"
+
 	DWORD WINAPI Worker(LPVOID)
 	{
-		// 共享内存由宿主创建；宿主可能稍后才创建，重试 10 秒。
 		for (int attempt = 0; attempt < 100 && !RefreshMapping(); ++attempt)
 			Sleep(100);
 
 		bool windows11 = IsWindows11OrGreater();
 		InterlockedExchange(&g_isWindows11, windows11 ? 1 : 0);
-
 		if (windows11)
 		{
 			HMODULE kernel = GetModuleHandleW(L"kernelbase.dll");
@@ -975,37 +1188,56 @@ namespace
 				kernel = GetModuleHandleW(L"kernel32.dll");
 			g_timeFormat = reinterpret_cast<PFN_GET_TIME_FORMAT_EX>(GetProcAddress(kernel, "GetTimeFormatEx"));
 			g_dateFormat = reinterpret_cast<PFN_GET_DATE_FORMAT_EX>(GetProcAddress(kernel, "GetDateFormatEx"));
-			Log(L"START shared=%p gtf=%p gdf=%p", g_shared, g_timeFormat, g_dateFormat);
-			if (!g_timeFormat || !g_dateFormat)
-				return 0;
-
-			PatchAllModules();
-			InterlockedExchange(&g_installed, 1);
-			Log(L"PATCHED %d", g_patchCount);
-		}
-		else
-		{
-			InstallLegacyClocks();
-			Log(L"LEGACY-START shared=%p", g_shared);
-		}
-
-		// Win11 的系统模块可能后加载（XAML 岛屿重建）；Win10 可能新增显示器/任务栏，两者都定期补一次。
-		for (;;)
-		{
-			Sleep(3000);
-			RefreshMapping();
-			if (windows11)
-				PatchAllModules();
+			if (g_timeFormat && g_dateFormat)
+			{
+				g_timeRelay = CreateRelay(reinterpret_cast<void*>(HookGetTimeFormatEx), 6, true);
+				g_dateRelay = CreateRelay(reinterpret_cast<void*>(HookGetDateFormatEx), 7, true);
+			}
+			if (!g_timeRelay || !g_dateRelay)
+				InterlockedExchange(&g_stop, 1);
 			else
-				InstallLegacyClocks();
+				InterlockedExchange(&g_installed, 1);
 		}
+
+		ULONGLONG lastScan = 0;
+		ULONGLONG lastXaml = 0;
+		for (int startup = 0; startup < 10 && !HostIsRunning(); ++startup)
+		{
+			RefreshMapping();
+			Sleep(100);
+		}
+		while (!g_stop && HostIsRunning())
+		{
+			if (GetTickCount64() - lastScan >= 3000)
+			{
+				if (windows11)
+					PatchAllModules();
+				else
+					InstallLegacyClocks();
+				if (lastScan == 0)
+					EnumWindows(RefreshTaskbarClock, 0);
+				lastScan = GetTickCount64();
+			}
+			if (windows11 && GetTickCount64() - lastXaml >= 1000)
+			{
+				ClockXaml::Tick();
+				lastXaml = GetTickCount64();
+			}
+			Sleep(100);
+		}
+
+		ClockXaml::Stop();
+		ReleaseCallbacks();
+		EnumWindows(RefreshTaskbarClock, 0);
+		Log(L"UNLOADED");
+		FreeLibraryAndExitThread(g_module, 0);
 	}
+
 }
 
 extern "C" __declspec(dllexport) void RequestClockTapUninstall()
 {
-	Uninstall();
-	UninstallLegacyClocks();
+	InterlockedExchange(&g_stop, 1);
 }
 
 extern "C" STDAPI DllCanUnloadNow()
@@ -1019,14 +1251,10 @@ BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID)
 	{
 		g_module = module;
 		DisableThreadLibraryCalls(module);
-		HMODULE pinned = nullptr;
-		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-			reinterpret_cast<LPCWSTR>(module), &pinned);
 		HANDLE thread = CreateThread(nullptr, 0, &Worker, nullptr, 0, nullptr);
-		if (thread)
-		{
-			CloseHandle(thread);
-		}
+		if (!thread)
+			return FALSE;
+		CloseHandle(thread);
 	}
 	return TRUE;
 }

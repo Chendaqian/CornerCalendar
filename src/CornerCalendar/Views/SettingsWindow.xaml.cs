@@ -40,6 +40,13 @@ public class WeatherLocationItem
     public string City { get; set; } = "";
 }
 
+public sealed class ClockMonitorOption
+{
+    public string Id { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+    public int FormatIndex { get; set; }
+}
+
 public enum HolidayFilterCategory
 {
     Gregorian,
@@ -79,6 +86,9 @@ public partial class SettingsWindow : Window
     private const string GitHubReleasesUrl = "https://github.com/Chendaqian/CornerCalendar/releases/latest";
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private readonly AppSettings _settings;
+    private readonly List<ClockMonitorOption> _clockMonitors = new(4);
+    private Dictionary<string, TaskbarClockMonitorMode> _clockMonitorFormats = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _clockPreviewTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized = false;
     private readonly List<IcsUrlItem> _icsUrls = new();
     private IcsUrlItem? _selectedIcsUrl;
@@ -115,12 +125,13 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
 
-        // Win11 的文本接管只替换格式化结果，系统仍用自己的字号；Win10 自绘才使用该设置。
-        if (WindowsVersion.IsWindows11OrGreater)
+        _clockPreviewTimer.Tick += (_, _) => UpdateClockPreview();
+        ClockFormatPreview.IsVisibleChanged += (_, _) =>
         {
-            TaskbarClockFontSizeComboBox.IsEnabled = false;
-            TaskbarClockFontSizeComboBox.ToolTip = "Windows 11 使用系统任务栏时钟字号";
-        }
+            _clockPreviewTimer.IsEnabled = ClockFormatPreview.IsVisible;
+            if (ClockFormatPreview.IsVisible)
+                UpdateClockPreview();
+        };
 
         SenScheduleCategoryItem.Visibility = SenScheduleFeatureGate.IsUnlocked
             ? Visibility.Visible
@@ -162,6 +173,9 @@ public partial class SettingsWindow : Window
 
         // #2 字体大小
         FontSizeSlider.Value = _settings.FontSizeOffset;
+        PopupAnimationToggle.IsChecked = _settings.PopupAnimationEnabled;
+        PopupOpenDurationBox.Text = Math.Clamp(_settings.PopupOpenAnimationMilliseconds, 0, 2000).ToString();
+        PopupCloseDurationBox.Text = Math.Clamp(_settings.PopupCloseAnimationMilliseconds, 0, 2000).ToString();
         UpdateFontSizeLabel();
 
         // #3 开机自启动：以注册表实际状态为准；设置开启但项被第三方启动管理工具移除时立即尝试恢复。
@@ -256,15 +270,13 @@ public partial class SettingsWindow : Window
         };
 
         // #6 周起始日
-        WeekStartSunday.IsChecked = _settings.WeekStartDay == WeekStartDay.Sunday;
-        WeekStartMonday.IsChecked = _settings.WeekStartDay == WeekStartDay.Monday;
+        WeekStartCombo.SelectedIndex = _settings.WeekStartDay == WeekStartDay.Monday ? 1 : 0;
         ShowWeekNumbersCheckBox.IsChecked = _settings.ShowWeekNumbers;
         TaskbarClockTakeoverCheckBox.IsChecked = _settings.TaskbarClockTakeover;
-        TaskbarClockReplaceTextCheckBox.IsChecked = _settings.TaskbarClockReplaceText;
-        TaskbarClockSecondsCheckBox.IsChecked = _settings.TaskbarClockShowSeconds;
-        TaskbarClockWeekdayCheckBox.IsChecked = _settings.TaskbarClockShowWeekday;
-        TaskbarClockLunarCheckBox.IsChecked = _settings.TaskbarClockShowLunar;
-        InitializeTaskbarClockFontSizes(_settings.TaskbarClockFontSize);
+        ClockDisplayModeCombo.SelectedIndex = _settings.TaskbarClockReplaceText
+            ? (int)_settings.TaskbarClockDisplayMode : (int)TaskbarClockDisplayMode.System;
+        LoadClockMonitors(_settings);
+        ClockFormatBox.Text = _settings.TaskbarClockFormat ?? TaskbarClockTextComposer.DefaultFormat;
         UpdateTaskbarClockStylePanelState();
 
         // 托盘跑者选中回显（缺失时回退默认）
@@ -925,7 +937,7 @@ public partial class SettingsWindow : Window
 
     private void OnToggleRunnerVisibility(object sender, RoutedEventArgs e)
     {
-        _showRunnerInTray = !_showRunnerInTray;
+        _showRunnerInTray = RunnerVisibilityToggleButton.IsChecked == true;
         _settings.ShowRunnerInTray = _showRunnerInTray;
         _settings.Save();
         App.ApplyRunnerSettings();
@@ -934,7 +946,7 @@ public partial class SettingsWindow : Window
 
     private void UpdateRunnerVisibilityButton()
     {
-        RunnerVisibilityToggleButton.Content = _showRunnerInTray ? "隐藏托盘跑者" : "显示托盘跑者";
+        RunnerVisibilityToggleButton.IsChecked = _showRunnerInTray;
         RunnerVisibilityToggleButton.ToolTip = _showRunnerInTray
             ? "关闭后托盘改为显示默认图标"
             : "开启后在托盘显示跑者动画，帧速随 CPU 负载变化";
@@ -1512,6 +1524,36 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void SaveSettings(bool closeWindow)
     {
+        if (!int.TryParse(PopupOpenDurationBox.Text.Trim(), out int popupOpenMilliseconds)
+            || popupOpenMilliseconds < 0 || popupOpenMilliseconds > 2000)
+        {
+            SettingsCategoryList.SelectedIndex = 0;
+            PopupOpenDurationBox.BringIntoView();
+            PopupOpenDurationBox.Focus();
+            MessageBox.Show("打开动画时长请输入 0～2000 之间的整数，单位为毫秒。", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!int.TryParse(PopupCloseDurationBox.Text.Trim(), out int popupCloseMilliseconds)
+            || popupCloseMilliseconds < 0 || popupCloseMilliseconds > 2000)
+        {
+            SettingsCategoryList.SelectedIndex = 0;
+            PopupCloseDurationBox.BringIntoView();
+            PopupCloseDurationBox.Focus();
+            MessageBox.Show("收起动画时长请输入 0～2000 之间的整数，单位为毫秒。", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        bool validClockFormat = UpdateClockPreview();
+        if (!validClockFormat && ClockDisplayModeCombo.SelectedIndex != (int)TaskbarClockDisplayMode.System)
+        {
+            SettingsCategoryList.SelectedIndex = 0;
+            ClockFormatBox.Focus();
+            ClockFormatBox.BringIntoView();
+            return;
+        }
+
         WeatherProviderKind weatherProvider = WeatherProviderCombo.SelectedIndex == 1
             ? WeatherProviderKind.QWeather
             : WeatherProviderKind.OpenMeteo;
@@ -1568,6 +1610,9 @@ public partial class SettingsWindow : Window
 
         // #2 字体大小
         _settings.FontSizeOffset = (int)FontSizeSlider.Value;
+        _settings.PopupAnimationEnabled = PopupAnimationToggle.IsChecked == true;
+        _settings.PopupOpenAnimationMilliseconds = popupOpenMilliseconds;
+        _settings.PopupCloseAnimationMilliseconds = popupCloseMilliseconds;
 
         // #3 开机自启动
         _settings.AutoStartup = AutoStartupCheckBox.IsChecked == true;
@@ -1629,17 +1674,23 @@ public partial class SettingsWindow : Window
         };
 
         // #6 周起始日
-        _settings.WeekStartDay = WeekStartMonday.IsChecked == true
+        _settings.WeekStartDay = WeekStartCombo.SelectedIndex == 1
             ? WeekStartDay.Monday
             : WeekStartDay.Sunday;
         _settings.ShowWeekNumbers = ShowWeekNumbersCheckBox.IsChecked == true;
         _settings.TaskbarClockTakeover = TaskbarClockTakeoverCheckBox.IsChecked == true;
-        _settings.TaskbarClockReplaceText = TaskbarClockReplaceTextCheckBox.IsChecked == true;
-        _settings.TaskbarClockShowSeconds = TaskbarClockSecondsCheckBox.IsChecked == true;
-        _settings.TaskbarClockShowWeekday = TaskbarClockWeekdayCheckBox.IsChecked == true;
-        _settings.TaskbarClockShowLunar = TaskbarClockLunarCheckBox.IsChecked == true;
-        if (TaskbarClockFontSizeComboBox.SelectedItem is int taskbarClockFontSize)
-            _settings.TaskbarClockFontSize = taskbarClockFontSize;
+        _settings.TaskbarClockDisplayMode = (TaskbarClockDisplayMode)ClockDisplayModeCombo.SelectedIndex;
+        _settings.TaskbarClockReplaceText = _settings.TaskbarClockDisplayMode != TaskbarClockDisplayMode.System;
+        foreach (ClockMonitorOption option in _clockMonitors)
+            _clockMonitorFormats[option.Id] = option.FormatIndex switch
+            {
+                1 => TaskbarClockMonitorMode.System,
+                2 => TaskbarClockMonitorMode.Hidden,
+                _ => TaskbarClockMonitorMode.Custom
+            };
+        _settings.TaskbarClockMonitorModes = new(_clockMonitorFormats, StringComparer.OrdinalIgnoreCase);
+        if (validClockFormat)
+            _settings.TaskbarClockFormat = ClockFormatBox.Text;
 
         // 托盘跑者
         if (_selectedRunnerCard != null)
@@ -1672,6 +1723,9 @@ public partial class SettingsWindow : Window
 
         ThemeComboBox.SelectedIndex = (int)defaults.ThemeMode;
         FontSizeSlider.Value = defaults.FontSizeOffset;
+        PopupAnimationToggle.IsChecked = defaults.PopupAnimationEnabled;
+        PopupOpenDurationBox.Text = defaults.PopupOpenAnimationMilliseconds.ToString();
+        PopupCloseDurationBox.Text = defaults.PopupCloseAnimationMilliseconds.ToString();
         AutoStartupCheckBox.IsChecked = defaults.AutoStartup;
         SetIcsUrlItems(defaults.IcsUrls, defaults.IcsAliases);
         IcsRefreshCombo.SelectedIndex = Array.IndexOf(IcsRefreshValues, defaults.IcsRefreshMinutes);
@@ -1716,44 +1770,78 @@ public partial class SettingsWindow : Window
             7 => 2,
             _ => 1
         };
-        WeekStartSunday.IsChecked = defaults.WeekStartDay == WeekStartDay.Sunday;
-        WeekStartMonday.IsChecked = defaults.WeekStartDay == WeekStartDay.Monday;
+        WeekStartCombo.SelectedIndex = defaults.WeekStartDay == WeekStartDay.Monday ? 1 : 0;
         ShowWeekNumbersCheckBox.IsChecked = defaults.ShowWeekNumbers;
         TaskbarClockTakeoverCheckBox.IsChecked = defaults.TaskbarClockTakeover;
-        TaskbarClockReplaceTextCheckBox.IsChecked = defaults.TaskbarClockReplaceText;
-        TaskbarClockSecondsCheckBox.IsChecked = defaults.TaskbarClockShowSeconds;
-        TaskbarClockWeekdayCheckBox.IsChecked = defaults.TaskbarClockShowWeekday;
-        TaskbarClockLunarCheckBox.IsChecked = defaults.TaskbarClockShowLunar;
-        InitializeTaskbarClockFontSizes(defaults.TaskbarClockFontSize);
+        ClockDisplayModeCombo.SelectedIndex = (int)defaults.TaskbarClockDisplayMode;
+        LoadClockMonitors(defaults);
+        ClockFormatBox.Text = defaults.TaskbarClockFormat ?? TaskbarClockTextComposer.DefaultFormat;
         UpdateTaskbarClockStylePanelState();
         SelectRunnerCardByName(defaults.RunnerName);
         _showRunnerInTray = defaults.ShowRunnerInTray;
         UpdateRunnerVisibilityButton();
     }
 
-    private void TaskbarClockReplaceTextCheckBox_Changed(object sender, RoutedEventArgs e)
+    private void ClockFormatChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ClockFormatPreview != null)
+            UpdateClockPreview();
+    }
+
+    private bool UpdateClockPreview()
+    {
+        bool valid = TaskbarClockTextComposer.TryFormat(DateTime.Now, ClockFormatBox.Text,
+            out TaskbarClockLines lines, out string error);
+        ClockFormatPreview.Text = lines.DateLine.Length == 0
+            ? lines.TimeLine
+            : lines.TimeLine + Environment.NewLine + lines.DateLine;
+        ClockFormatError.Text = error;
+        ClockFormatError.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
+
+        return valid;
+    }
+
+    private void ClockDisplayModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateTaskbarClockStylePanelState();
     }
 
-    private void InitializeTaskbarClockFontSizes(int fontSize)
+    private void LoadClockMonitors(AppSettings settings)
     {
-        if (TaskbarClockFontSizeComboBox == null)
-            return;
-
-        TaskbarClockFontSizeComboBox.Items.Clear();
-        for (int size = 10; size <= 16; size++)
-            TaskbarClockFontSizeComboBox.Items.Add(size);
-
-        TaskbarClockFontSizeComboBox.SelectedItem = Math.Clamp(fontSize, 10, 16);
+        _clockMonitorFormats = settings.TaskbarClockMonitorModes == null
+            ? new(StringComparer.OrdinalIgnoreCase)
+            : new(settings.TaskbarClockMonitorModes, StringComparer.OrdinalIgnoreCase);
+        _clockMonitors.Clear();
+        int index = 1;
+        foreach (DisplayMonitor monitor in DisplayMonitorHelper.GetDisplays())
+        {
+            TaskbarClockMonitorMode mode = _clockMonitorFormats.TryGetValue(monitor.Id, out TaskbarClockMonitorMode saved)
+                ? saved : TaskbarClockMonitorMode.Custom;
+            string primary = monitor.IsPrimary ? " · 主显示器" : string.Empty;
+            _clockMonitors.Add(new ClockMonitorOption
+            {
+                Id = monitor.Id,
+                Label = $"{index++}{primary} · {monitor.Name}（{monitor.Width}×{monitor.Height}）",
+                FormatIndex = mode switch
+                {
+                    TaskbarClockMonitorMode.System => 1,
+                    TaskbarClockMonitorMode.Hidden => 2,
+                    _ => 0
+                }
+            });
+        }
+        ClockMonitorList.ItemsSource = null;
+        ClockMonitorList.ItemsSource = _clockMonitors;
     }
 
     private void UpdateTaskbarClockStylePanelState()
     {
-        if (TaskbarClockStylePanel == null || TaskbarClockReplaceTextCheckBox == null)
+        if (TaskbarClockStylePanel == null || ClockDisplayModeCombo == null || ClockMonitorPanel == null)
             return;
 
-        bool enabled = TaskbarClockReplaceTextCheckBox.IsChecked == true;
+        ClockMonitorPanel.Visibility = ClockDisplayModeCombo.SelectedIndex == (int)TaskbarClockDisplayMode.SelectedDisplays
+            ? Visibility.Visible : Visibility.Collapsed;
+        bool enabled = ClockDisplayModeCombo.SelectedIndex != (int)TaskbarClockDisplayMode.System;
         TaskbarClockStylePanel.IsEnabled = enabled;
         TaskbarClockStylePanel.Opacity = enabled ? 1.0 : 0.45;
     }
@@ -1838,6 +1926,7 @@ public partial class SettingsWindow : Window
     /// </summary>
     protected override void OnClosed(EventArgs e)
     {
+        _clockPreviewTimer.Stop();
         StopRunnerPreview();
         base.OnClosed(e);
     }

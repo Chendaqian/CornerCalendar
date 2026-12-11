@@ -5,10 +5,12 @@
 
 .DESCRIPTION
     脚本先构建版本探针程序集，从 CornerCalendar.dll 的 AssemblyName.Version
-    读取版本，然后提交工作区改动、推送当前分支、创建 v{版本} 注释 tag 并推送到 GitHub。
+    读取版本，校验 CHANGELOG.md 中存在对应版本的日期与正文，然后提交工作区改动、
+    推送当前分支、创建 v{版本} 注释 tag 并推送到 GitHub。
 
     tag 推送后由 .github/workflows/release.yml 自动执行：构建两个 Windows 制品、
-    上传 zip，并创建标题为 v{版本} 的 Release 和变更内容。
+    上传 zip，并使用 CHANGELOG.md 对应版本章节创建 Release 说明。
+    更新日志缺失、版本章节重复、日期无效或正文为空时拒绝发布。
 
 .PARAMETER Remote
     Git 远程仓库名称，默认 origin。
@@ -200,6 +202,10 @@ try {
     $tag = "v$version"
     Write-Host "==> 程序集版本：$version"
     Write-Host "==> Release tag：$tag"
+
+    $releaseNotes = & (Join-Path $PSScriptRoot 'Get-ReleaseNotes.ps1') -Version $version
+    Write-Host '==> 已校验 CHANGELOG.md，Release 说明如下：'
+    Write-Host $releaseNotes
 
     $localTag = @(Invoke-Git -Arguments @('-C', $repoRoot, 'tag', '--list', $tag)) |
         ForEach-Object { $_.ToString().Trim() } |

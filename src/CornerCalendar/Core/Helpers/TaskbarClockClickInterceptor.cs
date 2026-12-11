@@ -150,6 +150,9 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
         if (TaskbarClockHelper.CachedTargetAt(data.Point.X, data.Point.Y) is not TaskbarClockTarget target)
             return false;
 
+        if (DisplayMonitorHelper.IsClockHidden(target.MonitorHandle))
+            return false;
+
         _swallowNextUp = true;
         RaiseClockClicked(data.Point.X, data.Point.Y, target.MonitorHandle);
         return true;

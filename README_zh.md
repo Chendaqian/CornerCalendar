@@ -30,7 +30,8 @@ CornerCalendar 是一款 Windows 日历小工具，用紧凑的月历面板替�
 - 主窗口顶部显示天气摘要，可在设置中选择 Open-Meteo 或和风天气数据源，支持公网 IP 自动定位或手动设置城市；设置多个城市后可以在主窗口切换。和风天气使用 Ed25519 JWT 接入，需要填写开发者 ID、项目 ID、凭据 ID 和私钥。天气会在后台预加载、本地缓存，并按设置的 30/60/120/240 分钟间隔刷新，默认 120 分钟。
 - 托盘跑者动画参考 [RunCat365](https://github.com/runcat-dev/RunCat365)，内置 40 个来自 [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/) 的跑者：帧速随 CPU 负载动态变化，深色主题自动反白，设置窗口可预览并选择跑者。
 - 支持托盘右键菜单、开机自启动、浅色/深色/跟随系统主题、字号设置、设置/关于/更新页面。
-- 不创建任务栏覆盖窗口，也不修改系统文件：任务栏时钟可选显示为两行文本（时间+星期 / 日期+农历）。
+- 任务栏时间默认在全部显示器使用自定义格式；也可在“设置 → 常规”逐屏选择自定义、系统时间或隐藏。支持空格、换行、星期和农历。系统时间格式与秒数由 Windows 控制，退出后恢复原生时钟。
+- 不创建任务栏覆盖窗口，也不修改系统文件。Windows 11 首次启用按屏设置时需要联网获取微软公开符号，之后可离线使用；Windows 更新后可能需要重新获取。
 - 点击接管默认关闭：开启后左键点击时钟会打开本应用日历，Windows 11 不再由时钟左键弹出系统日历/通知中心面板（仍可用 `Win+N` 或通知铃铛打开）。
 
 ## 运行要求
@@ -77,9 +78,10 @@ pwsh scripts\Publish-Artifacts.ps1
 发布流程：
 
 1. 修改 `src/CornerCalendar/CornerCalendar.csproj` 中的 `<Version>`。
-2. 执行 `pwsh scripts/Publish-Release.ps1`，脚本会构建程序集、读取当前程序集版本，提交并推送当前分支，创建匹配的 `v<Version>` tag 并推送到 GitHub。
+2. 在根目录 `CHANGELOG.md` 填写对应版本的日志，标题格式为 `## 1.4.0 - 2026-12-12`，正文记录本版本的变更。
+3. 执行 `pwsh scripts/Publish-Release.ps1`，脚本会构建程序集、读取当前程序集版本，提交并推送当前分支，创建匹配的 `v<Version>` tag 并推送到 GitHub。
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) 会校验 tag、构建两个制品、上传文件，并创建标题为 `v<Version>` 的 GitHub Release 和变更内容。可先使用 `-WhatIf` 预览版本、待提交改动和 tag，不会执行提交或推送；增加 `-WaitForRelease` 可等待并校验 Release 创建完成（需要先执行 `gh auth login`）。
+[`.github/workflows/release.yml`](.github/workflows/release.yml) 会校验 tag、构建两个制品、上传文件，并创建标题为 `v<Version>` 的 GitHub Release。Release 说明取自 CHANGELOG.md 的对应版本完整章节；文件或章节缺失、章节重复、日期无效或正文为空时，本地脚本与工作流均中止发布。可先使用 `-WhatIf` 预览版本、日志正文、待提交改动和 tag，不会执行提交或推送；增加 `-WaitForRelease` 可等待并校验 Release 创建完成（需要先执行 `gh auth login`）。
 
 ## 数据与隐私
 
@@ -93,6 +95,8 @@ CornerCalendar 将设置、日历缓存、天气缓存和错误日志保存到 `
 天气自动定位会请求公网 IP 定位服务；手动设置城市时，Open-Meteo 使用其地理编码，和风天气使用 GeoAPI 城市查询。用户配置的日历 URL 由应用直接请求。
 
 ## 设置说明
+
+“设置 → 常规”支持开启或关闭主窗口开合动画，并分别输入打开和收起时长（0～2000 毫秒）。默认打开 200 毫秒、收起 150 毫秒，0 表示直接完成。动画同时遵循 Windows 的动画效果设置。
 
 设置窗口可以配置主题、字号、开机自启动、用户 ICS 订阅、ICS 刷新频率、天气数据源、天气位置、天气服务地址、天气刷新频率、显示选项和托盘跑者。天气数据源可选 Open-Meteo 或和风天气；选择和风天气时需填写 API Host、开发者 ID、项目 ID、凭据 ID 和 PEM 私钥。天气刷新频率默认 120 分钟，也可以设置为 30、60 或 240 分钟。
 
