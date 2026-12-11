@@ -69,6 +69,12 @@ public partial class App : Application
 
         // 应用保存的主题设置，并监听系统深浅色变化（ISSUES #2）
         AppSettings settings = AppSettings.Load();
+
+        // 开机自启项可能被联想电脑管家等第三方启动管理工具移除：设置开启时按当前路径恢复，
+        // 避免“设置里显示已开启、开机却没有启动”的状态长期存在。
+        if (settings.AutoStartup)
+            StartupHelper.EnsureEnabled();
+
         ThemeHelper.ApplyTheme(settings.ThemeMode);
         ThemeHelper.StartSystemThemeTracking();
         StartWeatherBackgroundRefresh();
