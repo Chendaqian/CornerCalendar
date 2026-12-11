@@ -10,61 +10,63 @@
             <RowDefinition Height="Auto" />  <!-- 日历网格 -->
         </Grid.RowDefinitions>
 
-        <!-- 月份导航栏 -->
-        <Grid Grid.Row="0" Height="52" Margin="5,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <!-- 上一月按钮 -->
-            <Button Grid.Column="0"
-                    x:Name="PrevButton"
-                    Content="‹"
-                    FontSize="{DynamicResource FontSizeHeading}" FontWeight="Bold"
-                    Width="36" Height="36"
-                    Background="Transparent"
-                    Foreground="{DynamicResource TextPrimaryBrush}"
-                    BorderThickness="0"
-                    Cursor="Hand"
-                    VerticalAlignment="Center"
-                    ToolTip="上一个月（键盘左方向键）" />
-
-            <!-- 月份标题 + 今天按钮 -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal"
+        <!-- 月份导航栏：箭头与标题收拢成紧凑的日期切换组件 -->
+        <Grid Grid.Row="0" Height="48" Margin="5,0">
+            <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
+                <!-- 上一月按钮 -->
+                <Button x:Name="PrevButton"
+                        Content="‹"
+                        FontSize="{DynamicResource FontSizeHeading}" FontWeight="Bold"
+                        Width="32" Height="32"
+                        Padding="0"
+                        Background="Transparent"
+                        Foreground="{DynamicResource TextPrimaryBrush}"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        VerticalAlignment="Center"
+                        ToolTip="上一个月（键盘左方向键）" />
+
+                <!-- 月份标题 + 今天按钮 -->
                 <TextBlock x:Name="MonthTitle"
                            Text="{Binding MonthDisplay}"
                            FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"
                            Cursor="Hand"
-                           VerticalAlignment="Center" />
+                           VerticalAlignment="Center"
+                           Margin="2,0,10,0" />
                 <Button x:Name="TodayButton"
-                        Content="今天"
-                        FontSize="{DynamicResource FontSizeSecondary}" FontWeight="SemiBold"
-                        Padding="8,3"
-                        Margin="10,0,0,0"
-                        Background="{DynamicResource TodayAccentBrush}"
-                        Foreground="White"
+                        Padding="0"
+                        Background="Transparent"
                         BorderThickness="0"
                         Cursor="Hand"
-                        VerticalAlignment="Center" />
-            </StackPanel>
+                        VerticalAlignment="Center"
+                        ToolTip="回到今天">
+                    <Border Background="{DynamicResource TodayAccentBrush}"
+                            CornerRadius="11"
+                            Padding="12,3">
+                        <TextBlock Text="今天"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextOnAccentBrush}" />
+                    </Border>
+                </Button>
 
-            <!-- 下一月按钮 -->
-            <Button Grid.Column="2"
-                    x:Name="NextButton"
-                    Content="›"
-                    FontSize="{DynamicResource FontSizeHeading}" FontWeight="Bold"
-                    Width="36" Height="36"
-                    Background="Transparent"
-                    Foreground="{DynamicResource TextPrimaryBrush}"
-                    BorderThickness="0"
-                    Cursor="Hand"
-                    VerticalAlignment="Center"
-                    ToolTip="下一个月（键盘右方向键）" />
+                <!-- 下一月按钮 -->
+                <Button x:Name="NextButton"
+                        Content="›"
+                        FontSize="{DynamicResource FontSizeHeading}" FontWeight="Bold"
+                        Width="32" Height="32"
+                        Padding="0"
+                        Margin="2,0,0,0"
+                        Background="Transparent"
+                        Foreground="{DynamicResource TextPrimaryBrush}"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        VerticalAlignment="Center"
+                        ToolTip="下一个月（键盘右方向键）" />
+            </StackPanel>
         </Grid>
 
         <!-- 星期头（动态更新，支持周日起始） -->
@@ -128,8 +130,8 @@
                                    ToolTip="{Binding ToolTip}"
                                    ToolTipService.InitialShowDelay="0"
                                    ToolTipService.ShowDuration="60000"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   FontSize="{DynamicResource FontSizeLunar}"
+                                   Foreground="{DynamicResource TextDisabledBrush}"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center" />
                     </DataTemplate>

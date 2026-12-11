@@ -64,6 +64,17 @@ public class ChinaCalendarServiceTests
     }
 
     [Fact]
+    public void 周年纪念日标题使用稳定简称()
+    {
+        Assert.Equal(
+            "长津湖战役",
+            ChinaCalendarService.ExtractFestivalName("『[中国人的平安夜]长津湖战役胜利76周年纪念日』"));
+        Assert.Equal(
+            "长津湖战役",
+            ChinaCalendarService.ExtractFestivalName("『[中国人的平安夜]长津湖战役胜利77周年纪念日』"));
+    }
+
+    [Fact]
     public void 传统农历节日优先于纪念日()
     {
         Dictionary<DateTime, ChinaCalendarService.ChinaCalendarDayInfoBuilder> builders = new();

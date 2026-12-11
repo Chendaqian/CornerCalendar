@@ -32,8 +32,8 @@ public partial class EventItem : UserControl
         EventItem item = (EventItem)d;
         if (e.NewValue is not CalendarEvent evt) return;
 
-        // 标题后追加日期
-        // 多天事件显示范围如 "劳动节(5月1日-5月5日)"，单天事件如 "房贷还款日(5月19日)"
+        // 标题独占一行；时间、日期和所属日历收进第二行的浅色小字，
+        // 避免长标题被最右侧的“全天”挤压成省略号。
         string datePart;
         DateTime startDate = evt.StartTime.Date;
         DateTime endDate = evt.IsAllDay ? evt.EndTime.Date.AddDays(-1) : evt.EndTime.Date;
@@ -49,12 +49,14 @@ public partial class EventItem : UserControl
         }
         else
         {
-            datePart = $"{startDate.Month}月{startDate.Day}日";
+            datePart = $"{startDate.Month}月{startDate.Day}日 {WeekdayText(startDate)}";
         }
-        item.TitleText.Text = $"{evt.Title}({datePart})";
+        item.TitleText.Text = evt.Title;
 
-        // 设置时间文本
-        item.TimeText.Text = EventListViewModel.FormatEventSummary(evt);
+        string meta = $"{EventListViewModel.FormatEventSummary(evt)} · {datePart}";
+        if (!string.IsNullOrWhiteSpace(evt.CalendarName))
+            meta += $" · {evt.CalendarName}";
+        item.MetaText.Text = meta;
 
         // 判断事件是否已结束
         DateTime now = DateTime.Now;
@@ -68,9 +70,9 @@ public partial class EventItem : UserControl
             item.TitleText.SetResourceReference(
                 TextBlock.ForegroundProperty, "TextSecondaryBrush");
             item.TitleText.TextDecorations = TextDecorations.Strikethrough;
-            item.TimeText.SetResourceReference(
+            item.MetaText.SetResourceReference(
                 TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            item.TimeText.TextDecorations = TextDecorations.Strikethrough;
+            item.MetaText.TextDecorations = TextDecorations.Strikethrough;
             item.Opacity = 0.5;
         }
         else
@@ -79,11 +81,16 @@ public partial class EventItem : UserControl
             item.TitleText.SetResourceReference(
                 TextBlock.ForegroundProperty, "TextPrimaryBrush");
             item.TitleText.TextDecorations = null;
-            item.TimeText.SetResourceReference(
+            item.MetaText.SetResourceReference(
                 TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            item.TimeText.TextDecorations = null;
+            item.MetaText.TextDecorations = null;
             item.Opacity = 1.0;
         }
+    }
+
+    private static string WeekdayText(DateTime date)
+    {
+        return "星期" + "日一二三四五六"[(int)date.DayOfWeek];
     }
 
     protected override void OnMouseEnter(MouseEventArgs e)

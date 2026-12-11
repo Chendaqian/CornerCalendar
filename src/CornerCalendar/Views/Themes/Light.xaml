@@ -5,6 +5,9 @@
     <Color x:Key="BackgroundColor">#FFFFFFFF</Color>
     <Color x:Key="CardBackgroundColor">#FFFFFFFF</Color>
 
+    <!-- 低对比底色：事件卡片区域 -->
+    <Color x:Key="SurfaceColor">#FFF6F7F9</Color>
+
     <!-- 强调色 -->
     <Color x:Key="TodayAccentColor">#FF0078D4</Color>
     <Color x:Key="LunarLabelColor">#FF0078D4</Color>
@@ -17,6 +20,8 @@
     <!-- 文本色 -->
     <Color x:Key="TextPrimaryColor">#FF1A1A1A</Color>
     <Color x:Key="TextSecondaryColor">#FF767676</Color>
+    <!-- 天气城市分页器：比次级文本更深，箭头与页码更清晰 -->
+    <Color x:Key="WeatherPagerTextColor">#FF666666</Color>
     <Color x:Key="TextDisabledColor">#FFB3B3B3</Color>
     <Color x:Key="TextOnAccentColor">#FFFFFFFF</Color>
     <Color x:Key="WeekendTextColor">#FFE5484D</Color>
@@ -33,6 +38,8 @@
     <Color x:Key="HoverColor">#FFF3F3F3</Color>
     <Color x:Key="PressedColor">#FFE8E8E8</Color>
     <Color x:Key="SelectedColor">#FFE0EFFA</Color>
+    <!-- 选中日期格内的浅蓝填充（约 10% 强调色），与 1.5px 描边组成完整高亮按钮 -->
+    <Color x:Key="SelectedFillColor">#1A0078D4</Color>
 
     <!-- 阴影 -->
     <Color x:Key="ShadowColor">#33000000</Color>
@@ -70,6 +77,7 @@
     <SolidColorBrush x:Key="WeatherHumidityBrush" Color="{StaticResource WeatherHumidityTextColor}" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+    <SolidColorBrush x:Key="WeatherPagerTextBrush" Color="{StaticResource WeatherPagerTextColor}" />
     <SolidColorBrush x:Key="TextDisabledBrush" Color="{StaticResource TextDisabledColor}" />
     <SolidColorBrush x:Key="TextOnAccentBrush" Color="{StaticResource TextOnAccentColor}" />
     <SolidColorBrush x:Key="WeekendTextBrush" Color="{StaticResource WeekendTextColor}" />
@@ -80,8 +88,10 @@
     <SolidColorBrush x:Key="SeparatorBrush" Color="{StaticResource SeparatorColor}" />
     <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
     <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+    <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
     <SolidColorBrush x:Key="PressedBrush" Color="{StaticResource PressedColor}" />
     <SolidColorBrush x:Key="SelectedBrush" Color="{StaticResource SelectedColor}" />
+    <SolidColorBrush x:Key="SelectedFillBrush" Color="{StaticResource SelectedFillColor}" />
     <SolidColorBrush x:Key="EventDotBrush" Color="{StaticResource EventDotColor}" />
     <SolidColorBrush x:Key="HistoryEventBrush" Color="{StaticResource HistoryEventColor}" />
     <SolidColorBrush x:Key="HistoryBirthBrush" Color="{StaticResource HistoryBirthColor}" />
@@ -99,4 +109,39 @@
     <SolidColorBrush x:Key="SenBadgeSubmitBrush" Color="{StaticResource SenBadgeSubmitColor}" />
     <SolidColorBrush x:Key="SenBadgePatrolBrush" Color="{StaticResource SenBadgePatrolColor}" />
     <SolidColorBrush x:Key="SenBadgeSummaryBrush" Color="{StaticResource SenBadgeSummaryColor}" />
+
+    <!-- 天气卡片氛围渐变：按天气状态切换，135° 从左上到右下，极淡、不抢主信息 -->
+    <LinearGradientBrush x:Key="WeatherSurfaceClearBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFF0F6FF" Offset="0" />
+        <GradientStop Color="#FFF7F9FC" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfacePartlyCloudyBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFF1F6FD" Offset="0" />
+        <GradientStop Color="#FFF8FAFD" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfaceCloudyBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFF2F4F8" Offset="0" />
+        <GradientStop Color="#FFF9FAFC" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfaceFogBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFF3F4F6" Offset="0" />
+        <GradientStop Color="#FFFAFAFB" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfaceRainBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFEAF1FA" Offset="0" />
+        <GradientStop Color="#FFF6F9FD" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfaceSnowBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFEDF4FE" Offset="0" />
+        <GradientStop Color="#FFF9FBFF" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfaceThunderBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFEEEFF7" Offset="0" />
+        <GradientStop Color="#FFF7F8FC" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="WeatherSurfaceDefaultBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#FFF5F6F8" Offset="0" />
+        <GradientStop Color="#FFFAFBFC" Offset="1" />
+    </LinearGradientBrush>
+    <!-- 指标行底框：半透明白，压在渐变上仍保持通透 -->
 </ResourceDictionary>
