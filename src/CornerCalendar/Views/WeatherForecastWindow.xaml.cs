@@ -41,7 +41,9 @@ public partial class WeatherForecastWindow : Window
         ForecastItems.ItemsSource = weather.Forecast
             .Where(day => day.Date.Date > DateTime.Today)
             .Take(7)
-            .Select(day => new ForecastDisplayItem(day, WeatherIconFactory.Create(day.IconKind)))
+            .Select(day => new ForecastDisplayItem(
+                day,
+                WeatherIconFactory.Create(day.IconKind, day.ProviderIconCode, 34)))
             .ToList();
     }
 
@@ -69,6 +71,9 @@ public partial class WeatherForecastWindow : Window
             Icon = icon;
             Description = day.Description;
             TemperatureRange = $"{day.MinTemperature:F0}° / {day.MaxTemperature:F0}°";
+            string visibilityText = day.Visibility > 0
+                ? $"能见度：{day.Visibility / 1000:F1} km\n"
+                : string.Empty;
             ToolTip =
                 $"{DateLabel}\n" +
                 $"天气：{Description}\n" +
@@ -79,7 +84,7 @@ public partial class WeatherForecastWindow : Window
                 $"风速：最大 {day.WindSpeed:F0} km/h\n" +
                 $"降水：概率 {day.PrecipitationProbability:F0}%，累计 {day.PrecipitationSum:F1} mm\n" +
                 $"紫外线：{day.UvIndexMax:F1}\n" +
-                $"能见度：{day.Visibility / 1000:F1} km\n" +
+                visibilityText +
                 $"日出日落：{day.Sunrise} / {day.Sunset}";
         }
 

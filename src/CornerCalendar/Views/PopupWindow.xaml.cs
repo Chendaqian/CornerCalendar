@@ -181,7 +181,7 @@ public partial class PopupWindow : Window
             WeatherInfo? weather = await WeatherService.GetWeatherAsync(
                 location,
                 cancellationToken,
-                _settings.WeatherApiUrl,
+                WeatherProviderOptions.FromSettings(_settings),
                 _settings.WeatherRefreshMinutes,
                 forceRefresh);
             if (cancellationToken.IsCancellationRequested || index != _weatherIndex)
@@ -197,7 +197,9 @@ public partial class PopupWindow : Window
             }
 
             _currentWeather = weather;
-            WeatherIconHost.Content = WeatherIconFactory.Create(weather.IconKind);
+            WeatherIconHost.Content = WeatherIconFactory.Create(
+                weather.IconKind,
+                weather.ProviderIconCode);
             WeatherCityText.Text = weather.City;
             WeatherSummaryText.Text = weather.Description;
             WeatherForecastDay? today = weather.Forecast

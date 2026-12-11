@@ -384,7 +384,7 @@ public partial class App : Application
                 : new[] { string.Empty };
             await WeatherService.RefreshAllAsync(
                 locations,
-                settings.WeatherApiUrl,
+                WeatherProviderOptions.FromSettings(settings),
                 GetWeatherRefreshMinutes(),
                 cancellationToken);
         }

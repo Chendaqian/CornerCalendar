@@ -879,20 +879,89 @@
                                    FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,18" />
 
+                        <TextBlock Text="天气数据源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <ComboBox x:Name="WeatherProviderCombo"
+                                  Margin="0,0,0,6"
+                                  Padding="8,6"
+                                  HorizontalAlignment="Left"
+                                  MinWidth="260"
+                                  SelectionChanged="OnWeatherProviderChanged">
+                            <ComboBoxItem Content="Open-Meteo（免费，无需密钥）" />
+                            <ComboBoxItem Content="和风天气（JWT 认证）" />
+                        </ComboBox>
+                        <TextBlock x:Name="WeatherProviderDescriptionText"
+                                   FontSize="{DynamicResource FontSizeFootnote}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,0,0,16" />
+
+                        <StackPanel x:Name="OpenMeteoSettingsPanel">
+                            <TextBlock Text="天气服务地址" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <TextBox x:Name="WeatherApiUrlTextBox"
+                                     Padding="8,6"
+                                     Margin="0,0,0,4"
+                                     ToolTip="需要兼容 Open-Meteo 当前天气接口格式" />
+                            <TextBlock Text="默认使用 Open-Meteo；地址需要返回 current.temperature_2m 和 current.weather_code。"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,16" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="QWeatherSettingsPanel" Visibility="Collapsed">
+                            <TextBlock FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,14">
+                                <Run Text="提示：开发者 ID 与 API Host 可在和风控制台「设置」中查看；公钥和私钥可在 " />
+                                <Hyperlink Click="OnQWeatherJwtLinkClick" Cursor="Hand">
+                                    <Run Text="https://jwt.qweather.com/"
+                                         Foreground="{DynamicResource TodayAccentBrush}" />
+                                </Hyperlink>
+                                <Run Text=" 快速生成，生成的公钥需要上传到控制台凭据。" />
+                            </TextBlock>
+
+                            <TextBlock Text="API Host" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <TextBox x:Name="QWeatherApiHostTextBox"
+                                     Padding="8,6"
+                                     Margin="0,0,0,4"
+                                     ToolTip="和风天气控制台-设置中分配的 API Host" />
+                            <TextBlock Text="在控制台-设置中查看，形如 xxxx.qweatherapi.com，不要填写 https:// 前缀。"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                            <TextBlock Text="开发者 ID（JWT iss）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <TextBox x:Name="QWeatherDeveloperIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+
+                            <TextBlock Text="项目 ID（JWT sub）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <TextBox x:Name="QWeatherProjectIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+
+                            <TextBlock Text="凭据 ID（JWT kid）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <TextBox x:Name="QWeatherKeyIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+
+                            <TextBlock Text="Ed25519 私钥（PEM）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                            <TextBox x:Name="QWeatherPrivateKeyTextBox"
+                                     Padding="8,6"
+                                     Height="96"
+                                     AcceptsReturn="True"
+                                     TextWrapping="NoWrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     FontFamily="Consolas"
+                                     Margin="0,0,0,4" />
+                            <TextBlock Text="粘贴控制台下载的私钥文件全文（BEGIN PRIVATE KEY … END PRIVATE KEY）。私钥仅保存在本机 settings.json。"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,20" />
+                        </StackPanel>
+
                         <TextBlock Text="天气位置" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
                         <TextBlock Text="每行一个位置；城市留空时使用当前公网 IP 自动定位。主窗口可在多个位置之间切换。"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,12" />
-
-                        <TextBlock Text="天气服务地址" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <TextBox x:Name="WeatherApiUrlTextBox"
-                                 Padding="8,6"
-                                 Margin="0,0,0,4"
-                                 ToolTip="需要兼容 Open-Meteo 当前天气接口格式" />
-                        <TextBlock Text="默认使用 Open-Meteo；地址需要返回 current.temperature_2m 和 current.weather_code。"
                                    FontSize="{DynamicResource FontSizeFootnote}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,0,0,12" />
@@ -973,7 +1042,7 @@
                         <Border Background="{DynamicResource HoverBrush}"
                                 BorderBrush="{DynamicResource SeparatorBrush}"
                                 BorderThickness="1" CornerRadius="6" Padding="12,10">
-                            <TextBlock Text="天气数据来自 Open-Meteo；自动定位使用公网 IP，城市名称通过地理编码转换为坐标。"
+                            <TextBlock Text="天气数据来自所选数据源；自动定位使用公网 IP，城市名称通过地理编码转换为坐标。和风天气需要在控制台创建项目与 JWT 凭据。"
                                        FontSize="{DynamicResource FontSizeFootnote}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" />
@@ -1110,6 +1179,19 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,18" />
+                        <TextBlock Text="天气图标"
+                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock FontSize="{DynamicResource FontSizeBody}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,18">
+                            <Run Text="和风天气图标 © QWeather，CC BY 4.0 · "
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Hyperlink Click="OnQWeatherIconsLinkClick" Cursor="Hand">
+                                <Run Text="icons.qweather.com"
+                                     Foreground="{DynamicResource TodayAccentBrush}" />
+                            </Hyperlink>
+                        </TextBlock>
                         <TextBlock Text="项目地址"
                                    FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />

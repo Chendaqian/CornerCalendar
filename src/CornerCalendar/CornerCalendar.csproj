@@ -51,6 +51,8 @@
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.0" />
     <PackageReference Include="Ical.Net" Version="4.3.1" />
+    <!-- MIT: 和风天气 JWT 使用 Ed25519（EdDSA）签名，.NET 8 没有内置 Ed25519。 -->
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.3.0" />
     <!-- MIT: https://github.com/6tail/lunar-csharp；提供按日期计算的黄历宜忌。 -->
     <PackageReference Include="lunar-csharp" Version="1.6.8" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
@@ -65,6 +67,13 @@
   <ItemGroup>
     <!-- 托盘图标和历史资料均使用程序目录中的文件；EXE 文件图标由 ApplicationIcon 单独引用 -->
     <Resource Include="Resources\icon.ico" />
+    <!-- 和风天气官方图标字体：代码 MIT，图标 CC BY 4.0（见 Resources\Fonts\qweather-icons-LICENSE.txt） -->
+    <Resource Include="Resources\Fonts\qweather-icons.ttf" />
+    <EmbeddedResource Include="Resources\Fonts\qweather-icons.json"
+                      LogicalName="CornerCalendar.Resources.Fonts.qweather-icons.json" />
+    <None Update="Resources\Fonts\qweather-icons-LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
     <!-- 出厂默认配置：首次安装（本地无 settings.json）与恢复默认时读取 -->
     <EmbeddedResource Include="Resources\default-settings.json" LogicalName="CornerCalendar.Resources.default-settings.json" />
     <None Update="Resources\HistoryToday\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

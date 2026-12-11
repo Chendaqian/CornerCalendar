@@ -103,8 +103,22 @@ public class AppSettings
     // 天气位置列表：空字符串表示使用公网 IP 自动定位
     public List<string> WeatherLocations { get; set; } = new() { "北京", "大连", "成都" };
 
-    // 天气服务地址：需兼容 Open-Meteo 当前天气接口格式
+    // 天气数据源：Open-Meteo 或和风天气
+    public WeatherProviderKind WeatherProvider { get; set; } = WeatherProviderKind.OpenMeteo;
+
+    // 天气服务地址：Open-Meteo 使用，需兼容其当前天气接口格式
     public string WeatherApiUrl { get; set; } = "https://api.open-meteo.com/v1/forecast";
+
+    // 和风天气 API Host（控制台-设置中分配，形如 xxxx.qweatherapi.com）
+    public string QWeatherApiHost { get; set; } = "";
+
+    // 和风天气 JWT：iss=开发者 ID，sub=项目 ID，kid=凭据 ID
+    public string QWeatherDeveloperId { get; set; } = "";
+    public string QWeatherProjectId { get; set; } = "";
+    public string QWeatherKeyId { get; set; } = "";
+
+    // 和风天气 JWT 私钥（PKCS#8 PEM 文本，仅保存在本地设置文件）
+    public string QWeatherPrivateKey { get; set; } = "";
 
     // 天气后台刷新频率（分钟）
     public int WeatherRefreshMinutes { get; set; } = 120;

@@ -198,9 +198,17 @@ public partial class SettingsWindow : Window
         SenOnlineUrlTextBox.Text = _settings.SenOnlineUrl;
         SetSenSchedules(_settings.SenSchedules ?? new List<SenScheduleIteration>());
 
+        WeatherProviderCombo.SelectedIndex =
+            _settings.WeatherProvider == WeatherProviderKind.QWeather ? 1 : 0;
         WeatherApiUrlTextBox.Text = string.IsNullOrWhiteSpace(_settings.WeatherApiUrl)
             ? WeatherService.DefaultWeatherApiUrl
             : _settings.WeatherApiUrl;
+        QWeatherApiHostTextBox.Text = _settings.QWeatherApiHost ?? "";
+        QWeatherDeveloperIdTextBox.Text = _settings.QWeatherDeveloperId ?? "";
+        QWeatherProjectIdTextBox.Text = _settings.QWeatherProjectId ?? "";
+        QWeatherKeyIdTextBox.Text = _settings.QWeatherKeyId ?? "";
+        QWeatherPrivateKeyTextBox.Text = _settings.QWeatherPrivateKey ?? "";
+        UpdateWeatherProviderPanels();
         int weatherRefreshIndex = Array.IndexOf(WeatherRefreshValues, _settings.WeatherRefreshMinutes);
         WeatherRefreshCombo.SelectedIndex = weatherRefreshIndex >= 0 ? weatherRefreshIndex : 2;
 
@@ -605,6 +613,18 @@ public partial class SettingsWindow : Window
     private void OnChinaCalendarLinkClick(object sender, RoutedEventArgs e)
     {
         OpenExternalUrl("https://github.com/YangH9/ChinaCalendar");
+        e.Handled = true;
+    }
+
+    private void OnQWeatherJwtLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://jwt.qweather.com/");
+        e.Handled = true;
+    }
+
+    private void OnQWeatherIconsLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://icons.qweather.com/");
         e.Handled = true;
     }
 
@@ -1332,6 +1352,31 @@ public partial class SettingsWindow : Window
         WeatherLocationList.ItemsSource = _weatherLocations;
     }
 
+    private void OnWeatherProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateWeatherProviderPanels();
+    }
+
+    /// <summary>
+    /// 只显示当前数据源需要的配置项，避免把和风天气凭据和 Open-Meteo 地址混在一起。
+    /// </summary>
+    private void UpdateWeatherProviderPanels()
+    {
+        if (OpenMeteoSettingsPanel == null
+            || QWeatherSettingsPanel == null
+            || WeatherProviderDescriptionText == null)
+        {
+            return;
+        }
+
+        bool useQWeather = WeatherProviderCombo.SelectedIndex == 1;
+        OpenMeteoSettingsPanel.Visibility = useQWeather ? Visibility.Collapsed : Visibility.Visible;
+        QWeatherSettingsPanel.Visibility = useQWeather ? Visibility.Visible : Visibility.Collapsed;
+        WeatherProviderDescriptionText.Text = useQWeather
+            ? "和风天气使用 JWT（EdDSA）认证，请求会携带短期令牌；需要 API Host 与 JWT 凭据。"
+            : "Open-Meteo 免费且无需密钥，可直接使用；也可替换为兼容其接口格式的服务地址。";
+    }
+
     private void OnAddWeatherLocation(object sender, RoutedEventArgs e)
     {
         string city = NewWeatherCityTextBox.Text.Trim();
@@ -1467,14 +1512,52 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void SaveSettings(bool closeWindow)
     {
+        WeatherProviderKind weatherProvider = WeatherProviderCombo.SelectedIndex == 1
+            ? WeatherProviderKind.QWeather
+            : WeatherProviderKind.OpenMeteo;
         string weatherApiUrl = WeatherApiUrlTextBox.Text.Trim();
-        if (!Uri.TryCreate(weatherApiUrl, UriKind.Absolute, out Uri? weatherUri)
-            || (weatherUri.Scheme != Uri.UriSchemeHttp
-                && weatherUri.Scheme != Uri.UriSchemeHttps))
+        string qweatherApiHost = QWeatherApiHostTextBox.Text.Trim();
+        string qweatherDeveloperId = QWeatherDeveloperIdTextBox.Text.Trim();
+        string qweatherProjectId = QWeatherProjectIdTextBox.Text.Trim();
+        string qweatherKeyId = QWeatherKeyIdTextBox.Text.Trim();
+        string qweatherPrivateKey = QWeatherPrivateKeyTextBox.Text.Trim();
+
+        if (weatherProvider == WeatherProviderKind.OpenMeteo)
         {
-            MessageBox.Show("请输入有效的 HTTP/HTTPS 天气服务地址", "提示",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            if (!Uri.TryCreate(weatherApiUrl, UriKind.Absolute, out Uri? weatherUri)
+                || (weatherUri.Scheme != Uri.UriSchemeHttp
+                    && weatherUri.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show("请输入有效的 HTTP/HTTPS 天气服务地址", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+        else
+        {
+            if (!QWeatherWeatherProvider.TryNormalizeApiHost(qweatherApiHost, out qweatherApiHost))
+            {
+                MessageBox.Show("请输入有效的和风天气 API Host，例如 xxxx.qweatherapi.com", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(qweatherDeveloperId)
+                || string.IsNullOrWhiteSpace(qweatherProjectId)
+                || string.IsNullOrWhiteSpace(qweatherKeyId)
+                || string.IsNullOrWhiteSpace(qweatherPrivateKey))
+            {
+                MessageBox.Show("请填写和风天气的开发者 ID、项目 ID、凭据 ID 和私钥", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (!QWeatherJwt.TryValidatePrivateKey(qweatherPrivateKey, out string keyError))
+            {
+                MessageBox.Show($"无法解析私钥：{keyError}", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
         }
 
         // #1 颜色主题
@@ -1504,7 +1587,13 @@ public partial class SettingsWindow : Window
                 .Select(option => option.Name)
                 .ToList();
         }
+        _settings.WeatherProvider = weatherProvider;
         _settings.WeatherApiUrl = weatherApiUrl;
+        _settings.QWeatherApiHost = qweatherApiHost;
+        _settings.QWeatherDeveloperId = qweatherDeveloperId;
+        _settings.QWeatherProjectId = qweatherProjectId;
+        _settings.QWeatherKeyId = qweatherKeyId;
+        _settings.QWeatherPrivateKey = qweatherPrivateKey;
         _settings.WeatherRefreshMinutes = WeatherRefreshValues[WeatherRefreshCombo.SelectedIndex];
         _settings.WeatherLocations = _weatherLocations
             .Select(location => location.City.Trim())
@@ -1605,7 +1694,15 @@ public partial class SettingsWindow : Window
         }
         RefreshWeatherLocationList();
         NewWeatherCityTextBox.Text = "";
+        WeatherProviderCombo.SelectedIndex =
+            defaults.WeatherProvider == WeatherProviderKind.QWeather ? 1 : 0;
         WeatherApiUrlTextBox.Text = defaults.WeatherApiUrl;
+        QWeatherApiHostTextBox.Text = defaults.QWeatherApiHost;
+        QWeatherDeveloperIdTextBox.Text = defaults.QWeatherDeveloperId;
+        QWeatherProjectIdTextBox.Text = defaults.QWeatherProjectId;
+        QWeatherKeyIdTextBox.Text = defaults.QWeatherKeyId;
+        QWeatherPrivateKeyTextBox.Text = defaults.QWeatherPrivateKey;
+        UpdateWeatherProviderPanels();
         WeatherRefreshCombo.SelectedIndex = Array.IndexOf(WeatherRefreshValues, defaults.WeatherRefreshMinutes);
         ShowHistoryTodayCheckBox.IsChecked = defaults.ShowHistoryToday;
         HistoryEventsCheckBox.IsChecked = true;
