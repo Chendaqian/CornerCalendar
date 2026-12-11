@@ -14,7 +14,7 @@
   "UpcomingDays": 7,
   "WeekStartDay": "Monday",
   "ShowWeekNumbers": true,
-  "TaskbarClockTakeover": true,
+  "TaskbarClockTakeover": false,
   "TaskbarClockReplaceText": true,
   "TaskbarClockShowSeconds": true,
   "TaskbarClockShowWeekday": true,

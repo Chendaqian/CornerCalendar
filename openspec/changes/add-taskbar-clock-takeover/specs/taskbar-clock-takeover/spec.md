@@ -5,7 +5,7 @@
 ## ADDED Requirements
 
 ### Requirement: 定位各显示器任务栏时钟区域
-系统 SHALL 在运行时确定每个显示器任务栏时钟的屏幕区域（物理像素，多显示器时逐个定位并与任务栏配对），优先使用 UI Automation（Win11 认 `SystemTray.OmniButton` 与 AutomationId `SystemTrayIcon` 且可访问名包含时间；可回退旧式 `TrayClockWClass` 子窗口），并 SHALL 在 UI Automation 不可用时按任务栏矩形做几何估算。定位结果 SHALL 缓存约 3 秒，且在 explorer 进程变化时失效；定位失败时 SHALL 放弃接管，不得误吞其他区域的点击。
+系统 SHALL 在运行时确定每个显示器任务栏时钟的屏幕区域（物理像素，多显示器时逐个定位并与任务栏配对），优先使用 UI Automation（Win11 认 `SystemTray.OmniButton` 与 AutomationId `SystemTrayIcon` 且可访问名包含时间；可回退旧式 `TrayClockWClass` 子窗口）。定位 SHALL 只采用能确认时钟真实范围的结果，SHALL NOT 用任务栏几何估算来代替；定位结果 SHALL 缓存约 3 秒，且在 explorer 进程变化时失效；定位失败时 SHALL 放弃该显示器的接管，不得误吞其他区域的点击。
 
 #### Scenario: Win11 任务栏时钟可被定位
 - **WHEN** 应用在 Win11 上启动且任务栏时钟可见
@@ -16,8 +16,8 @@
 - **THEN** 缓存的时钟区域因 explorer 进程号变化而失效，下一次刷新重新定位
 
 #### Scenario: 定位失败不误吞点击
-- **WHEN** UI Automation 与几何估算都拿不到有效时钟区域
-- **THEN** 钩子不拦截任何鼠标事件，点击仍走系统默认行为
+- **WHEN** UI Automation 与旧式子窗口都拿不到有效时钟区域
+- **THEN** 该显示器不参与接管，钩子不拦截该区域的任何鼠标事件，点击仍走系统默认行为
 
 ### Requirement: 接管时钟左键点击并切换日历面板
 系统 SHALL 在用户按下左键且落点位于时钟区域时拦截该次点击（不传递给系统），并 SHALL 展开或收起本应用日历面板；配对的抬起事件 SHALL 一并拦截，避免系统日历面板弹出。钩子回调 SHALL 只做矩形判断并在 UI 线程异步派发面板切换，不得在回调内执行耗时操作。
@@ -37,13 +37,13 @@
 ### Requirement: 任务栏时钟文字接管
 系统 SHALL 在文字接管开启时把任务栏时钟显示为两行自定义文本：第一行为时间（可含秒）与星期，第二行为公历日期与农历。实现方式 SHALL 按系统版本分支：Windows 11（build 22000 及以上）向任务栏所属 explorer 进程注入 `ClockTap.dll`，挂钩 `GetTimeFormatEx`/`GetDateFormatEx`，仅当调用方位于 `SystemTray.dll` 且请求的是短时间或短日期时返回应用写入共享内存的文本；Windows 10 向 explorer 注入同一 DLL，子类化 `TrayClockWClass`，接管 `WM_PAINT` 按共享内存文本自绘两行，并按 DPI 与文本宽度右侧锚定调整时钟窗口宽度，关闭或宿主失联时恢复原生绘制与原宽度，explorer 重启或显式卸载时子类化随进程消失。其他调用、其他模块 SHALL 原样放行。系统 SHALL 不创建覆盖窗口、不修改任何系统文件、不改写 XAML 元素树。
 
-依赖 SHALL 可失败降级：注入失败、共享内存不可读或宿主超过 5 秒未更新 SHALL 让时钟显示系统原生文本，且不得导致 explorer 崩溃或挂起。
+依赖 SHALL 可失败降级：注入失败、共享内存不可读或宿主超过 5 秒未更新 SHALL 让时钟显示系统原生文本，且不得导致 explorer 崩溃或挂起。Windows 11 上系统"显示秒"设置 SHALL 只在注入确认成功后修改，注入失败、失去接管或关闭文字接管时 SHALL 还原为接管前的值。
 
 两条路径 SHALL 在 Windows 10（build 10240 及以上）与 Windows 11 上启用；系统按 build 22000 自动选择实现，设置窗口 SHALL 在两种系统上都允许开启文字接管。
 
 #### Scenario: Windows 10 显示两行自定义文本
 - **WHEN** 应用在 Windows 10 上启动且文字接管开关为开启
-- **THEN** 注入 `ClockTap.dll`，子类化主/副任务栏的 `TrayClockWClass` 并显示与 Win11 相同的两行文本；关闭开关或退出后恢复原生文字与原宽度
+- **THEN** 注入 `ClockTap.dll`，子类化主/副任务栏的 `TrayClockWClass` 并显示与 Win11 相同的两行文本；刷新定时器与卸载都由时钟窗口所属线程执行（注入线程只投递消息），关闭开关或退出后恢复原生文字与原宽度
 
 #### Scenario: Win11 显示两行自定义文本
 - **WHEN** 应用启动、接管开启且注入成功
@@ -62,7 +62,7 @@
 - **THEN** 服务检测到新的任务栏进程并重新注入，文本接管自动恢复
 
 ### Requirement: 设置开关与热应用
-系统 SHALL 提供 `TaskbarClockTakeover` 设置项（默认开启），并在设置窗口常规分类中以"点击任务栏时钟打开日历"开关呈现；保存设置后 SHALL 立即装卸钩子而无需重启。钩子安装失败时 SHALL 降级为不接管并继续正常运行。
+系统 SHALL 提供 `TaskbarClockTakeover` 设置项（默认关闭：Windows 11 时钟左键是系统日历/通知中心入口，接管必须由用户显式开启），并在设置窗口常规分类中以"点击任务栏时钟打开日历"开关呈现，说明开启后会接管原本打开系统日历/通知中心的左键点击；保存设置后 SHALL 立即装卸钩子而无需重启。钩子安装失败时 SHALL 降级为不接管并继续正常运行。
 
 #### Scenario: 关闭开关恢复系统默认
 - **WHEN** 用户关闭"点击任务栏时钟打开日历"并保存

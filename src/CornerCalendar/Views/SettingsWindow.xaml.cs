@@ -164,11 +164,15 @@ public partial class SettingsWindow : Window
         FontSizeSlider.Value = _settings.FontSizeOffset;
         UpdateFontSizeLabel();
 
-        // #3 开机自启动：以注册表实际状态为准；设置开启但项被第三方启动管理工具移除时立即恢复
+        // #3 开机自启动：以注册表实际状态为准；设置开启但项被第三方启动管理工具移除时立即尝试恢复。
+        // 恢复失败也不改写勾选：一次失败不应把用户保存的偏好覆盖成关闭（下次保存就会持久化 false）。
         bool autoStartupRegistered = StartupHelper.IsEnabled();
         if (_settings.AutoStartup && !autoStartupRegistered)
-            autoStartupRegistered = StartupHelper.Enable();
-        AutoStartupCheckBox.IsChecked = autoStartupRegistered;
+        {
+            _ = StartupHelper.Enable();
+            autoStartupRegistered = StartupHelper.IsEnabled();
+        }
+        AutoStartupCheckBox.IsChecked = _settings.AutoStartup || autoStartupRegistered;
 
         // 加载 ICS URL 列表（含别名）；旧配置为空时展示一条默认数据地址。
         List<string> icsUrls = _settings.IcsUrls ?? new List<string>();

@@ -20,7 +20,8 @@ public readonly record struct TaskbarClockTarget(ScreenRect Bounds, ScreenRect M
 /// 主任务栏是 Shell_TrayWnd，副屏任务栏是 Shell_SecondaryTrayWnd，各有一个时钟。
 /// Win11 的任务栏时钟是 XAML 内容，没有独立子窗口，只能用 UI Automation 读取时钟按钮的真实边界；
 /// Win10 及部分版本仍是 TrayClockWClass 子窗口，可直接取窗口矩形；
-/// 两种方式都失败时按任务栏几何做保守估算。定位结果带短期缓存，供低延迟的鼠标钩子回调使用。
+/// 两者都拿不到时放弃接管，不做几何估算——估出的矩形会把旁边的空白区域一起吞掉。
+/// 定位结果带短期缓存，供低延迟的鼠标钩子回调使用。
 /// </remarks>
 public static class TaskbarClockHelper
 {
@@ -186,8 +187,7 @@ public static class TaskbarClockHelper
                 continue;
 
             ScreenRect? bounds = LocateFromAutomation(taskbar, bar)
-                ?? LocateFromLegacyWindow(taskbar, bar)
-                ?? LocateFromTaskbarGeometry(bar);
+                ?? LocateFromLegacyWindow(taskbar, bar);
             if (bounds is not ScreenRect clock || clock.IsEmpty)
                 continue;
 
@@ -196,7 +196,7 @@ public static class TaskbarClockHelper
             if (monitorRect is not ScreenRect area)
                 continue;
 
-            // 估算或定位结果必须落在所属显示器内，避免把桌面其它区域当成时钟吞掉点击。
+            // 定位结果必须落在所属显示器内，避免把桌面其它区域当成时钟吞掉点击。
             if (clock.Left < area.Left || clock.Top < area.Top
                 || clock.Right > area.Right || clock.Bottom > area.Bottom)
             {
@@ -317,28 +317,8 @@ public static class TaskbarClockHelper
     }
 
     /// <summary>
-    /// 兜底：按任务栏几何估算时钟区域（紧贴通知中心按钮左侧）。
-    /// 只在 UIA 与旧式子窗口都拿不到时使用，宁可比真实区域略小。
-    /// 仅支持水平任务栏；垂直任务栏直接放弃接管，避免横向公式生成覆盖桌面的矩形。
+    /// 取显示器矩形（物理像素），用于把定位结果限制在所属显示器内。
     /// </summary>
-    private static ScreenRect? LocateFromTaskbarGeometry(ScreenRect bar)
-    {
-        if (bar.IsEmpty || bar.Height <= 0 || bar.Width <= bar.Height)
-            return null;
-
-        int height = bar.Height;
-        int right = bar.Right - (int)Math.Round(height * 0.4);
-        int width = Math.Max(height, (int)Math.Round(height * 1.6));
-        ScreenRect bounds = new ScreenRect(right - width, bar.Top, right, bar.Bottom).Inflate(-2, -2);
-
-        bool insideTaskbar =
-            bounds.Left >= bar.Left
-            && bounds.Top >= bar.Top
-            && bounds.Right <= bar.Right
-            && bounds.Bottom <= bar.Bottom;
-        return bounds.IsEmpty || !insideTaskbar ? null : bounds;
-    }
-
     private static ScreenRect? TryGetMonitorRect(nint monitor)
     {
         if (monitor == IntPtr.Zero)

@@ -71,8 +71,10 @@ public class AppSettings
     // 是否在月历左侧显示 ISO 周数
     public bool ShowWeekNumbers { get; set; } = true;
 
-    // 是否接管任务栏时钟左键点击：点击时钟弹出本应用日历，系统日历面板不再弹出
-    public bool TaskbarClockTakeover { get; set; } = true;
+    // 是否接管任务栏时钟左键点击：点击时钟弹出本应用日历，系统日历面板不再弹出。
+    // 默认关闭：Windows 11 上时钟左键就是通知中心/日历入口（通知铃铛隐藏时还是唯一入口），
+    // 默认吞掉它等于拿走系统入口，因此改为用户显式开启。
+    public bool TaskbarClockTakeover { get; set; } = false;
 
     // 是否替换任务栏时钟的显示文本（两行：时间/日期，可含秒、星期、农历）
     public bool TaskbarClockReplaceText { get; set; } = true;

@@ -129,10 +129,8 @@ public sealed class TaskbarClockService : IDisposable
 
         // 系统只在“显示秒”时每秒重绘时钟；Win11 接管的是系统 TextBlock 的文本，需要它按秒刷新才能让秒数走动。
         // Win10 是自己接管 WM_PAINT 并每秒重绘，改注册表既没必要也会污染用户设置。
-        ApplySystemSeconds(
-            replaceText
-            && settings.TaskbarClockShowSeconds
-            && WindowsVersion.IsWindows11OrGreater);
+        // 只在接管确实生效时才改系统设置：注入失败时不留下任何注册表改动。
+        ApplySystemSecondsForCurrentState();
 
         if (_interceptor?.Enabled == true)
             TaskbarClockHelper.RefreshInBackground();
@@ -253,6 +251,11 @@ public sealed class TaskbarClockService : IDisposable
         if (shellProcessId == Volatile.Read(ref _injectedProcessId))
             return;
 
+        // 上一次注入的远程线程仍未结束（可能卡在目标进程的 LoadLibrary），
+        // 此时再发起注入只会继续堆积挂起的线程与远程缓冲区。
+        if (ModuleInjector.IsInjectionPending)
+            return;
+
         if (Interlocked.CompareExchange(ref _injectionInProgress, 1, 0) != 0)
             return;
 
@@ -276,21 +279,39 @@ public sealed class TaskbarClockService : IDisposable
                     Volatile.Write(ref _injectedProcessId, processId);
                     _lastInjectFailed = false;
                     Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({processId})");
-                    return;
+                }
+                else
+                {
+                    Volatile.Write(ref _injectedProcessId, 0);
+                    if (!_lastInjectFailed)
+                    {
+                        _lastInjectFailed = true;
+                        ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
+                    }
                 }
 
-                Volatile.Write(ref _injectedProcessId, 0);
-                if (!_lastInjectFailed)
-                {
-                    _lastInjectFailed = true;
-                    ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
-                }
+                // 注入结果决定是否改写系统“显示秒”：成功才打开，失败则还原。
+                _textTimer.Dispatcher.BeginInvoke(new Action(ApplySystemSecondsForCurrentState));
             }
             finally
             {
                 Interlocked.Exchange(ref _injectionInProgress, 0);
             }
         });
+    }
+
+    /// <summary>
+    /// 按当前状态决定是否打开系统“显示秒”：必须同时满足文字接管开启、显示秒开启、
+    /// Windows 11，并且 ClockTap.dll 已成功注入当前 explorer。
+    /// </summary>
+    private void ApplySystemSecondsForCurrentState()
+    {
+        AppSettings settings = AppSettings.Current;
+        ApplySystemSeconds(
+            settings.TaskbarClockReplaceText
+            && settings.TaskbarClockShowSeconds
+            && WindowsVersion.IsWindows11OrGreater
+            && IsTextInjected);
     }
 
     /// <summary>

@@ -367,7 +367,7 @@
                                   FontSize="{DynamicResource FontSizeBody}"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                   Margin="0,0,0,6" />
-                        <TextBlock Text="接管任务栏时钟的左键点击：点时钟展开/收起本应用日历，系统日历面板不再弹出。通知中心不受影响。"
+                        <TextBlock Text="开启后左键点击任务栏时钟会展开/收起本应用日历。Windows 11 的时钟左键原本用于打开系统日历与通知中心，开启后改由本应用接手（仍可用 Win+N 或通知铃铛打开通知中心）；默认关闭。"
                                    FontSize="{DynamicResource FontSizeFootnote}"
                                    Foreground="{DynamicResource TextDisabledBrush}"
                                    TextWrapping="Wrap"

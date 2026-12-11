@@ -184,10 +184,15 @@ public static class WindowPositionHelper
                 break;
         }
 
-        int minLeft = monitorInfo.rcWork.Left + 4;
-        int maxLeft = Math.Max(minLeft, monitorInfo.rcWork.Right - width - 4);
-        int minTop = monitorInfo.rcWork.Top + 4;
-        int maxTop = Math.Max(minTop, monitorInfo.rcWork.Bottom - height - 4);
+        // 贴边内缩只在剩余空间够用时生效：窗口宽度已占满工作区时再加 4px 会把右/下边缘顶出屏幕。
+        int slackX = Math.Max(0, workWidth - width);
+        int slackY = Math.Max(0, (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) - height);
+        int insetX = Math.Min(4, slackX);
+        int insetY = Math.Min(4, slackY);
+        int minLeft = monitorInfo.rcWork.Left + insetX;
+        int maxLeft = monitorInfo.rcWork.Right - width - insetX;
+        int minTop = monitorInfo.rcWork.Top + insetY;
+        int maxTop = monitorInfo.rcWork.Bottom - height - insetY;
         left = Math.Clamp(left, minLeft, maxLeft);
         top = Math.Clamp(top, minTop, maxTop);
 

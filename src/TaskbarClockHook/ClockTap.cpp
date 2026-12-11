@@ -18,6 +18,10 @@
 #define CLOCKTAP_MAX_PATCHES 512
 #define CLOCKTAP_MAX_CLOCKS 8
 #define CLOCKTAP_CLOCK_TIMER 0xCC01
+// 安装/卸载交给时钟窗口自身处理：SetTimer、KillTimer 与恢复窗口过程都必须在窗口所属线程执行，
+// 从注入线程直接调用只会把 WM_TIMER 投递到注入线程的队列，时钟永远不会刷新。
+#define CLOCKTAP_MSG_INSTALL (WM_APP + 0x51)
+#define CLOCKTAP_MSG_UNINSTALL (WM_APP + 0x52)
 #define CLOCKTAP_WINDOWS11_BUILD 22000
 
 namespace
@@ -58,11 +62,22 @@ namespace
         HFONT timeFont;
         HFONT dateFont;
         volatile LONG active;
+        volatile LONG timerInstalled;
     };
 
     LegacyClock g_clocks[CLOCKTAP_MAX_CLOCKS];
     volatile LONG g_clockCount;
     SRWLOCK g_clockLock = SRWLOCK_INIT;
+    // 安装/卸载互斥：注入线程每 3 秒重扫任务栏，宿主线程可能同时在卸载，槽位复用必须串行化。
+    SRWLOCK g_clockOpsLock = SRWLOCK_INIT;
+
+    struct ClockOpsGuard
+    {
+        ClockOpsGuard() { AcquireSRWLockExclusive(&g_clockOpsLock); }
+        ~ClockOpsGuard() { ReleaseSRWLockExclusive(&g_clockOpsLock); }
+        ClockOpsGuard(const ClockOpsGuard&) = delete;
+        ClockOpsGuard& operator=(const ClockOpsGuard&) = delete;
+    };
 
     void Log(const wchar_t* format, ...)
     {
@@ -742,6 +757,32 @@ namespace
                 return 0;
             }
             break;
+        case CLOCKTAP_MSG_INSTALL:
+            // 由窗口所属线程安装定时器，WM_TIMER 才能回到这里。
+            SetTimer(hwnd, CLOCKTAP_CLOCK_TIMER, 1000, nullptr);
+            InterlockedExchange(&clock->timerInstalled, 1);
+            UpdateLegacyClock(clock);
+            InvalidateRect(hwnd, nullptr, TRUE);
+            Log(L"LEGACY-TIMER hwnd=%p", hwnd);
+            return 0;
+        case CLOCKTAP_MSG_UNINSTALL:
+        {
+            KillTimer(hwnd, CLOCKTAP_CLOCK_TIMER);
+            InterlockedExchange(&clock->timerInstalled, 0);
+            if (clock->currentWidth != clock->originalWidth)
+                ResizeClock(clock, clock->originalWidth);
+
+            WNDPROC oldProc = clock->oldProc;
+            InterlockedExchange(&clock->active, 0);
+            clock->hwnd = nullptr;
+            clock->oldProc = nullptr;
+            DeleteClockFonts(clock);
+            if (GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(LegacyClockProc))
+                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(oldProc));
+            InvalidateRect(hwnd, nullptr, TRUE);
+            Log(L"LEGACY-UNINSTALL hwnd=%p", hwnd);
+            return 0;
+        }
         case WM_DPICHANGED:
             if (clock->dpi != 0)
             {
@@ -758,6 +799,7 @@ namespace
             break;
         case WM_DESTROY:
             KillTimer(hwnd, CLOCKTAP_CLOCK_TIMER);
+            InterlockedExchange(&clock->timerInstalled, 0);
             // 保留记录，等 WM_NCDESTROY 先把消息转发给原窗口过程后再退役；
             // 否则这里清掉 active 会让 NCDESTROY 找不到 oldProc，跳过一次清理。
             return CallWindowProcW(clock->oldProc, hwnd, message, wParam, lParam);
@@ -766,6 +808,8 @@ namespace
             LRESULT result = CallWindowProcW(clock->oldProc, hwnd, message, wParam, lParam);
             clock->active = 0;
             clock->hwnd = nullptr;
+            clock->oldProc = nullptr;
+            InterlockedExchange(&clock->timerInstalled, 0);
             DeleteClockFonts(clock);
             return result;
         }
@@ -782,20 +826,32 @@ namespace
             return;
 
         WNDPROC oldProc = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
-        if (!oldProc || oldProc == LegacyClockProc)
+        if (!oldProc)
             return;
 
         LONG index = -1;
+        bool needsTimerInstall = false;
         AcquireSRWLockExclusive(&g_clockLock);
         for (LONG i = 0; i < g_clockCount; ++i)
         {
             if (g_clocks[i].active && g_clocks[i].hwnd == hwnd)
             {
-                ReleaseSRWLockExclusive(&g_clockLock);
-                return;
+                // 已经子类化过：只补发安装消息，避免定时器曾经丢失后永远不再刷新。
+                index = -2;
+                needsTimerInstall = g_clocks[i].timerInstalled == 0;
+                break;
             }
             if (!g_clocks[i].active && index < 0)
                 index = i;
+        }
+
+        if (index == -2 || oldProc == LegacyClockProc)
+        {
+            // 窗口过程已经是自己的子类化过程：再设一次会让 oldProc 指向自己，转发消息时无限递归。
+            ReleaseSRWLockExclusive(&g_clockLock);
+            if (needsTimerInstall)
+                PostMessageW(hwnd, CLOCKTAP_MSG_INSTALL, 0, 0);
+            return;
         }
 
         if (index < 0 && g_clockCount < CLOCKTAP_MAX_CLOCKS)
@@ -812,6 +868,7 @@ namespace
             clock->fontSize = 0;
             clock->dpi = 0;
             clock->fontFamily[0] = L'\0';
+            clock->timerInstalled = 0;
             clock->active = 1;
         }
         ReleaseSRWLockExclusive(&g_clockLock);
@@ -828,8 +885,12 @@ namespace
         g_clocks[index].dpi = GetWindowDpiSafe(hwnd);
 
         SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(LegacyClockProc));
-        SetTimer(hwnd, CLOCKTAP_CLOCK_TIMER, 1000, nullptr);
-        InvalidateRect(hwnd, nullptr, TRUE);
+        // 定时器由窗口所属线程安装：这里只投递消息，等待 LegacyClockProc 处理。
+        if (!PostMessageW(hwnd, CLOCKTAP_MSG_INSTALL, 0, 0))
+        {
+            Log(L"LEGACY-INSTALL post failed hwnd=%p err=%lu", hwnd, GetLastError());
+            InvalidateRect(hwnd, nullptr, TRUE);
+        }
         Log(L"LEGACY-INSTALL hwnd=%p width=%d", hwnd, g_clocks[index].originalWidth);
     }
 
@@ -859,43 +920,40 @@ namespace
 
     void InstallLegacyClocks()
     {
+        ClockOpsGuard guard;
         InstallLegacyClockForTaskbar(FindWindowW(L"Shell_TrayWnd", nullptr));
         EnumWindows(&EnumSecondaryTaskbars, 0);
     }
 
     void UninstallLegacyClocks()
     {
-        LegacyClock* clocks[CLOCKTAP_MAX_CLOCKS] = {};
-        int widths[CLOCKTAP_MAX_CLOCKS] = {};
-        WNDPROC oldProcs[CLOCKTAP_MAX_CLOCKS] = {};
+        ClockOpsGuard guard;
+
+        HWND targets[CLOCKTAP_MAX_CLOCKS] = {};
         int count = 0;
 
         AcquireSRWLockExclusive(&g_clockLock);
         for (LONG i = 0; i < g_clockCount && count < CLOCKTAP_MAX_CLOCKS; ++i)
         {
-            LegacyClock* clock = &g_clocks[i];
-            if (!clock->active)
-                continue;
-            clock->active = 0;
-            clocks[count] = clock;
-            widths[count] = clock->originalWidth;
-            oldProcs[count] = clock->oldProc;
-            ++count;
+            if (g_clocks[i].active && g_clocks[i].hwnd != nullptr)
+                targets[count++] = g_clocks[i].hwnd;
         }
         ReleaseSRWLockExclusive(&g_clockLock);
 
         for (int i = 0; i < count; ++i)
         {
-            LegacyClock* clock = clocks[i];
-            HWND hwnd = clock->hwnd;
-            if (!hwnd || !IsWindow(hwnd))
+            HWND hwnd = targets[i];
+            if (!IsWindow(hwnd))
                 continue;
-            KillTimer(hwnd, CLOCKTAP_CLOCK_TIMER);
-            if (clock->currentWidth != widths[i])
-                ResizeClock(clock, widths[i]);
-            if (GetWindowLongPtrW(hwnd, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(LegacyClockProc))
-                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(oldProcs[i]));
-            InvalidateRect(hwnd, nullptr, TRUE);
+
+            // 卸载也回到窗口所属线程执行：KillTimer、恢复宽度与还原窗口过程都由该线程完成，
+            // 避免工作线程直接改窗口状态，也避免卸载与重装在槽位上互相踩踏。
+            DWORD_PTR result = 0;
+            if (!SendMessageTimeoutW(hwnd, CLOCKTAP_MSG_UNINSTALL, 0, 0,
+                                     SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &result))
+            {
+                Log(L"LEGACY-UNINSTALL timeout hwnd=%p err=%lu", hwnd, GetLastError());
+            }
         }
 
         Log(L"LEGACY-UNINSTALL count=%d", count);

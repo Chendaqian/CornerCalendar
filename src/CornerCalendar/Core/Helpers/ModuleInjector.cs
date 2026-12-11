@@ -20,6 +20,9 @@ internal static class ModuleInjector
     private const uint WaitObject0 = 0x00000000;
     private const uint WaitInfinite = 0xFFFFFFFF;
 
+    /// <summary>允许同时等待的“超时未退出”注入线程上限。</summary>
+    private const int MaxPendingCleanups = 4;
+
     /// <summary>超时后仍有注入线程在目标进程里运行的数量，用于避免无限堆积清理任务。</summary>
     private static int _pendingCleanups;
 
@@ -144,14 +147,21 @@ internal static class ModuleInjector
     }
 
     /// <summary>
+    /// 是否有注入线程超时后仍未退出。为 true 时不应再次注入：否则每次重试都会再挂一个等待线程。
+    /// </summary>
+    public static bool IsInjectionPending => Volatile.Read(ref _pendingCleanups) > 0;
+
+    /// <summary>
     /// 远程线程超过等待时间仍未退出时，把进程/线程/缓冲区交给后台，等线程结束后再释放。
+    /// 清理任务数量有上限：继续堆积只会制造更多永不结束的等待线程，句柄留给进程退出回收。
     /// </summary>
     private static void QueueDeferredCleanup(nint process, nint thread, nint buffer)
     {
-        if (Interlocked.Increment(ref _pendingCleanups) > 4)
+        if (Interlocked.Increment(ref _pendingCleanups) > MaxPendingCleanups)
         {
-            // 极端情况下只记录，不再继续堆积；宁可让句柄随进程退出回收，也不释放仍在使用的路径。
-            Debug.WriteLine("CornerCalendar: 注入清理任务过多");
+            Interlocked.Decrement(ref _pendingCleanups);
+            Debug.WriteLine("CornerCalendar: 注入清理任务过多，跳过本次排队");
+            return;
         }
 
         _ = Task.Run(() =>
