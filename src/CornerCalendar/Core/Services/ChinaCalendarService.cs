@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using CornerCalendar.Core.Models;
+using System.Text.RegularExpressions;
 
 namespace CornerCalendar.Core.Services;
 

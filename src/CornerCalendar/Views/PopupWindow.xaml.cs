@@ -18,6 +18,7 @@ public partial class PopupWindow : Window
 
     /// <summary>最近一次弹出时的目标显示器（由任务栏点击或托盘点击传入），尺寸变化后按它重新定位。</summary>
     private nint _targetMonitor;
+
     private readonly IHistoryTodayService _historyTodayService;
     private EventDetailWindow? _detailWindow;
     private DateTime? _detailDate;

@@ -170,14 +170,17 @@ public static class WindowPositionHelper
                 left = monitorInfo.rcWork.Right - width - horizontalMargin;
                 top = monitorInfo.rcWork.Top + (int)Math.Round(margin);
                 break;
+
             case TaskbarEdge.Left:
                 left = monitorInfo.rcWork.Left + (int)Math.Round(margin);
                 top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
                 break;
+
             case TaskbarEdge.Right:
                 left = monitorInfo.rcWork.Right - width - (int)Math.Round(margin);
                 top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
                 break;
+
             default:
                 left = monitorInfo.rcWork.Right - width - horizontalMargin;
                 top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);

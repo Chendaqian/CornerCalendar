@@ -1,9 +1,9 @@
 using CornerCalendar.Core.Helpers;
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
-using Microsoft.Win32;
 
 namespace CornerCalendar.Core.Services;
 
@@ -397,6 +397,3 @@ public sealed class TaskbarClockService : IDisposable
         }
     }
 }
-
-
-

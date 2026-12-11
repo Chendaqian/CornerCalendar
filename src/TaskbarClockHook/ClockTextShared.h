@@ -11,23 +11,23 @@
 #pragma pack(push, 4)
 struct ClockTapShared
 {
-    // 序列锁：写入前为奇数、写完后为偶数；读出前后不一致说明正在写入，本次跳过。
-    volatile LONG version;
-    // 0 = 不接管（恢复系统原样），1 = 使用自定义文本。
-    LONG enabled;
-    // 字号（DIP），系统默认约 12。
-    LONG fontSize;
-    // 0 = 右对齐，1 = 居中，2 = 左对齐。
-    LONG textAlign;
-    // 前景色，0x00BBGGRR（COLORREF）；0 表示按系统主题自动取色。
-    LONG textColor;
-    // 是否显示（0 时隐藏我们自己的元素，不折叠系统元素）。
-    LONG visible;
-    WCHAR fontFamily[CLOCKTAP_FONT_CAPACITY];
-    WCHAR timeLine[CLOCKTAP_LINE_CAPACITY];
-    WCHAR dateLine[CLOCKTAP_LINE_CAPACITY];
+	// 序列锁：写入前为奇数、写完后为偶数；读出前后不一致说明正在写入，本次跳过。
+	volatile LONG version;
+	// 0 = 不接管（恢复系统原样），1 = 使用自定义文本。
+	LONG enabled;
+	// 字号（DIP），系统默认约 12。
+	LONG fontSize;
+	// 0 = 右对齐，1 = 居中，2 = 左对齐。
+	LONG textAlign;
+	// 前景色，0x00BBGGRR（COLORREF）；0 表示按系统主题自动取色。
+	LONG textColor;
+	// 是否显示（0 时隐藏我们自己的元素，不折叠系统元素）。
+	LONG visible;
+	WCHAR fontFamily[CLOCKTAP_FONT_CAPACITY];
+	WCHAR timeLine[CLOCKTAP_LINE_CAPACITY];
+	WCHAR dateLine[CLOCKTAP_LINE_CAPACITY];
 };
 #pragma pack(pop)
 
 static_assert(sizeof(ClockTapShared) == 4 * 6 + 2 * (CLOCKTAP_FONT_CAPACITY + CLOCKTAP_LINE_CAPACITY * 2),
-              "共享内存布局必须与 C# 端一致");
+	"共享内存布局必须与 C# 端一致");

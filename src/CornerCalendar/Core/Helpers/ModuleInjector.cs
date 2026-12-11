@@ -223,4 +223,3 @@ internal static class ModuleInjector
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
     private static extern nint GetProcAddress(nint module, string procName);
 }
-

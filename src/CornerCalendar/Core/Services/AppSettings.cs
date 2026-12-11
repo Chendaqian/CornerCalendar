@@ -114,6 +114,7 @@ public class AppSettings
 
     // 和风天气 JWT：iss=开发者 ID，sub=项目 ID，kid=凭据 ID
     public string QWeatherDeveloperId { get; set; } = "";
+
     public string QWeatherProjectId { get; set; } = "";
     public string QWeatherKeyId { get; set; } = "";
 

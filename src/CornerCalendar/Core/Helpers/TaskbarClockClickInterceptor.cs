@@ -45,6 +45,7 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
 
     // 低级鼠标钩子是静态回调，需要静态字段找回当前实例
     private static TaskbarClockClickInterceptor? _active;
+
     private static LowLevelMouseProc? _hookProc;
 
     private readonly Dispatcher _dispatcher;
