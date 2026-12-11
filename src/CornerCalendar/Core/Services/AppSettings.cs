@@ -71,6 +71,29 @@ public class AppSettings
     // 是否在月历左侧显示 ISO 周数
     public bool ShowWeekNumbers { get; set; } = true;
 
+    // 是否接管任务栏时钟左键点击：点击时钟弹出本应用日历，系统日历面板不再弹出。
+    // 默认关闭：Windows 11 上时钟左键就是通知中心/日历入口（通知铃铛隐藏时还是唯一入口），
+    // 默认吞掉它等于拿走系统入口，因此改为用户显式开启。
+    public bool TaskbarClockTakeover { get; set; } = false;
+
+    // 是否替换任务栏时钟的显示文本（两行：时间/日期，可含秒、星期、农历）
+    public bool TaskbarClockReplaceText { get; set; } = true;
+
+    // 任务栏时钟第一行是否显示秒
+    public bool TaskbarClockShowSeconds { get; set; } = true;
+
+    // 接管期间为让系统按秒重绘而临时打开的“显示秒”，记录用户原本的值；应用异常退出后用于还原
+    public int? TaskbarClockShowSecondsOriginal { get; set; }
+
+    // 任务栏时钟第一行是否显示星期
+    public bool TaskbarClockShowWeekday { get; set; } = true;
+
+    // 任务栏时钟第二行是否显示农历
+    public bool TaskbarClockShowLunar { get; set; } = true;
+
+    // 任务栏时钟字号（DIP）
+    public int TaskbarClockFontSize { get; set; } = 12;
+
     // 当前选中的托盘跑者（Resources\Runners 下的文件夹名），缺失时回退默认值
     public string RunnerName { get; set; } = RunnerLibrary.DefaultRunnerName;
 
@@ -80,8 +103,22 @@ public class AppSettings
     // 天气位置列表：空字符串表示使用公网 IP 自动定位
     public List<string> WeatherLocations { get; set; } = new() { "北京", "大连", "成都" };
 
-    // 天气服务地址：需兼容 Open-Meteo 当前天气接口格式
+    // 天气数据源：Open-Meteo 或和风天气
+    public WeatherProviderKind WeatherProvider { get; set; } = WeatherProviderKind.OpenMeteo;
+
+    // 天气服务地址：Open-Meteo 使用，需兼容其当前天气接口格式
     public string WeatherApiUrl { get; set; } = "https://api.open-meteo.com/v1/forecast";
+
+    // 和风天气 API Host（控制台-设置中分配，形如 xxxx.qweatherapi.com）
+    public string QWeatherApiHost { get; set; } = "";
+
+    // 和风天气 JWT：iss=开发者 ID，sub=项目 ID，kid=凭据 ID
+    public string QWeatherDeveloperId { get; set; } = "";
+    public string QWeatherProjectId { get; set; } = "";
+    public string QWeatherKeyId { get; set; } = "";
+
+    // 和风天气 JWT 私钥（PKCS#8 PEM 文本，仅保存在本地设置文件）
+    public string QWeatherPrivateKey { get; set; } = "";
 
     // 天气后台刷新频率（分钟）
     public int WeatherRefreshMinutes { get; set; } = 120;

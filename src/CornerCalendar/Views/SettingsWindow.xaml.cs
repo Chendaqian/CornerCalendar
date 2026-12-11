@@ -115,6 +115,13 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
 
+        // Win11 的文本接管只替换格式化结果，系统仍用自己的字号；Win10 自绘才使用该设置。
+        if (WindowsVersion.IsWindows11OrGreater)
+        {
+            TaskbarClockFontSizeComboBox.IsEnabled = false;
+            TaskbarClockFontSizeComboBox.ToolTip = "Windows 11 使用系统任务栏时钟字号";
+        }
+
         SenScheduleCategoryItem.Visibility = SenScheduleFeatureGate.IsUnlocked
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -157,8 +164,15 @@ public partial class SettingsWindow : Window
         FontSizeSlider.Value = _settings.FontSizeOffset;
         UpdateFontSizeLabel();
 
-        // #3 开机自启动
-        AutoStartupCheckBox.IsChecked = _settings.AutoStartup;
+        // #3 开机自启动：以注册表实际状态为准；设置开启但项被第三方启动管理工具移除时立即尝试恢复。
+        // 恢复失败也不改写勾选：一次失败不应把用户保存的偏好覆盖成关闭（下次保存就会持久化 false）。
+        bool autoStartupRegistered = StartupHelper.IsEnabled();
+        if (_settings.AutoStartup && !autoStartupRegistered)
+        {
+            _ = StartupHelper.Enable();
+            autoStartupRegistered = StartupHelper.IsEnabled();
+        }
+        AutoStartupCheckBox.IsChecked = _settings.AutoStartup || autoStartupRegistered;
 
         // 加载 ICS URL 列表（含别名）；旧配置为空时展示一条默认数据地址。
         List<string> icsUrls = _settings.IcsUrls ?? new List<string>();
@@ -184,9 +198,17 @@ public partial class SettingsWindow : Window
         SenOnlineUrlTextBox.Text = _settings.SenOnlineUrl;
         SetSenSchedules(_settings.SenSchedules ?? new List<SenScheduleIteration>());
 
+        WeatherProviderCombo.SelectedIndex =
+            _settings.WeatherProvider == WeatherProviderKind.QWeather ? 1 : 0;
         WeatherApiUrlTextBox.Text = string.IsNullOrWhiteSpace(_settings.WeatherApiUrl)
             ? WeatherService.DefaultWeatherApiUrl
             : _settings.WeatherApiUrl;
+        QWeatherApiHostTextBox.Text = _settings.QWeatherApiHost ?? "";
+        QWeatherDeveloperIdTextBox.Text = _settings.QWeatherDeveloperId ?? "";
+        QWeatherProjectIdTextBox.Text = _settings.QWeatherProjectId ?? "";
+        QWeatherKeyIdTextBox.Text = _settings.QWeatherKeyId ?? "";
+        QWeatherPrivateKeyTextBox.Text = _settings.QWeatherPrivateKey ?? "";
+        UpdateWeatherProviderPanels();
         int weatherRefreshIndex = Array.IndexOf(WeatherRefreshValues, _settings.WeatherRefreshMinutes);
         WeatherRefreshCombo.SelectedIndex = weatherRefreshIndex >= 0 ? weatherRefreshIndex : 2;
 
@@ -237,6 +259,13 @@ public partial class SettingsWindow : Window
         WeekStartSunday.IsChecked = _settings.WeekStartDay == WeekStartDay.Sunday;
         WeekStartMonday.IsChecked = _settings.WeekStartDay == WeekStartDay.Monday;
         ShowWeekNumbersCheckBox.IsChecked = _settings.ShowWeekNumbers;
+        TaskbarClockTakeoverCheckBox.IsChecked = _settings.TaskbarClockTakeover;
+        TaskbarClockReplaceTextCheckBox.IsChecked = _settings.TaskbarClockReplaceText;
+        TaskbarClockSecondsCheckBox.IsChecked = _settings.TaskbarClockShowSeconds;
+        TaskbarClockWeekdayCheckBox.IsChecked = _settings.TaskbarClockShowWeekday;
+        TaskbarClockLunarCheckBox.IsChecked = _settings.TaskbarClockShowLunar;
+        InitializeTaskbarClockFontSizes(_settings.TaskbarClockFontSize);
+        UpdateTaskbarClockStylePanelState();
 
         // 托盘跑者选中回显（缺失时回退默认）
         SelectRunnerCardByName(_settings.RunnerName);
@@ -584,6 +613,18 @@ public partial class SettingsWindow : Window
     private void OnChinaCalendarLinkClick(object sender, RoutedEventArgs e)
     {
         OpenExternalUrl("https://github.com/YangH9/ChinaCalendar");
+        e.Handled = true;
+    }
+
+    private void OnQWeatherJwtLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://jwt.qweather.com/");
+        e.Handled = true;
+    }
+
+    private void OnQWeatherIconsLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://icons.qweather.com/");
         e.Handled = true;
     }
 
@@ -1311,6 +1352,31 @@ public partial class SettingsWindow : Window
         WeatherLocationList.ItemsSource = _weatherLocations;
     }
 
+    private void OnWeatherProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateWeatherProviderPanels();
+    }
+
+    /// <summary>
+    /// 只显示当前数据源需要的配置项，避免把和风天气凭据和 Open-Meteo 地址混在一起。
+    /// </summary>
+    private void UpdateWeatherProviderPanels()
+    {
+        if (OpenMeteoSettingsPanel == null
+            || QWeatherSettingsPanel == null
+            || WeatherProviderDescriptionText == null)
+        {
+            return;
+        }
+
+        bool useQWeather = WeatherProviderCombo.SelectedIndex == 1;
+        OpenMeteoSettingsPanel.Visibility = useQWeather ? Visibility.Collapsed : Visibility.Visible;
+        QWeatherSettingsPanel.Visibility = useQWeather ? Visibility.Visible : Visibility.Collapsed;
+        WeatherProviderDescriptionText.Text = useQWeather
+            ? "和风天气使用 JWT（EdDSA）认证，请求会携带短期令牌；需要 API Host 与 JWT 凭据。"
+            : "Open-Meteo 免费且无需密钥，可直接使用；也可替换为兼容其接口格式的服务地址。";
+    }
+
     private void OnAddWeatherLocation(object sender, RoutedEventArgs e)
     {
         string city = NewWeatherCityTextBox.Text.Trim();
@@ -1446,14 +1512,52 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void SaveSettings(bool closeWindow)
     {
+        WeatherProviderKind weatherProvider = WeatherProviderCombo.SelectedIndex == 1
+            ? WeatherProviderKind.QWeather
+            : WeatherProviderKind.OpenMeteo;
         string weatherApiUrl = WeatherApiUrlTextBox.Text.Trim();
-        if (!Uri.TryCreate(weatherApiUrl, UriKind.Absolute, out Uri? weatherUri)
-            || (weatherUri.Scheme != Uri.UriSchemeHttp
-                && weatherUri.Scheme != Uri.UriSchemeHttps))
+        string qweatherApiHost = QWeatherApiHostTextBox.Text.Trim();
+        string qweatherDeveloperId = QWeatherDeveloperIdTextBox.Text.Trim();
+        string qweatherProjectId = QWeatherProjectIdTextBox.Text.Trim();
+        string qweatherKeyId = QWeatherKeyIdTextBox.Text.Trim();
+        string qweatherPrivateKey = QWeatherPrivateKeyTextBox.Text.Trim();
+
+        if (weatherProvider == WeatherProviderKind.OpenMeteo)
         {
-            MessageBox.Show("请输入有效的 HTTP/HTTPS 天气服务地址", "提示",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            if (!Uri.TryCreate(weatherApiUrl, UriKind.Absolute, out Uri? weatherUri)
+                || (weatherUri.Scheme != Uri.UriSchemeHttp
+                    && weatherUri.Scheme != Uri.UriSchemeHttps))
+            {
+                MessageBox.Show("请输入有效的 HTTP/HTTPS 天气服务地址", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+        }
+        else
+        {
+            if (!QWeatherWeatherProvider.TryNormalizeApiHost(qweatherApiHost, out qweatherApiHost))
+            {
+                MessageBox.Show("请输入有效的和风天气 API Host，例如 xxxx.qweatherapi.com", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(qweatherDeveloperId)
+                || string.IsNullOrWhiteSpace(qweatherProjectId)
+                || string.IsNullOrWhiteSpace(qweatherKeyId)
+                || string.IsNullOrWhiteSpace(qweatherPrivateKey))
+            {
+                MessageBox.Show("请填写和风天气的开发者 ID、项目 ID、凭据 ID 和私钥", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (!QWeatherJwt.TryValidatePrivateKey(qweatherPrivateKey, out string keyError))
+            {
+                MessageBox.Show($"无法解析私钥：{keyError}", "提示",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
         }
 
         // #1 颜色主题
@@ -1483,7 +1587,13 @@ public partial class SettingsWindow : Window
                 .Select(option => option.Name)
                 .ToList();
         }
+        _settings.WeatherProvider = weatherProvider;
         _settings.WeatherApiUrl = weatherApiUrl;
+        _settings.QWeatherApiHost = qweatherApiHost;
+        _settings.QWeatherDeveloperId = qweatherDeveloperId;
+        _settings.QWeatherProjectId = qweatherProjectId;
+        _settings.QWeatherKeyId = qweatherKeyId;
+        _settings.QWeatherPrivateKey = qweatherPrivateKey;
         _settings.WeatherRefreshMinutes = WeatherRefreshValues[WeatherRefreshCombo.SelectedIndex];
         _settings.WeatherLocations = _weatherLocations
             .Select(location => location.City.Trim())
@@ -1523,6 +1633,13 @@ public partial class SettingsWindow : Window
             ? WeekStartDay.Monday
             : WeekStartDay.Sunday;
         _settings.ShowWeekNumbers = ShowWeekNumbersCheckBox.IsChecked == true;
+        _settings.TaskbarClockTakeover = TaskbarClockTakeoverCheckBox.IsChecked == true;
+        _settings.TaskbarClockReplaceText = TaskbarClockReplaceTextCheckBox.IsChecked == true;
+        _settings.TaskbarClockShowSeconds = TaskbarClockSecondsCheckBox.IsChecked == true;
+        _settings.TaskbarClockShowWeekday = TaskbarClockWeekdayCheckBox.IsChecked == true;
+        _settings.TaskbarClockShowLunar = TaskbarClockLunarCheckBox.IsChecked == true;
+        if (TaskbarClockFontSizeComboBox.SelectedItem is int taskbarClockFontSize)
+            _settings.TaskbarClockFontSize = taskbarClockFontSize;
 
         // 托盘跑者
         if (_selectedRunnerCard != null)
@@ -1532,6 +1649,7 @@ public partial class SettingsWindow : Window
         // 持久化
         _settings.Save();
         App.ApplyRunnerSettings();
+        App.ApplyTaskbarClockSettings();
         App.RefreshCalendarSettings();
         App.RefreshWeatherSettings();
 
@@ -1576,7 +1694,15 @@ public partial class SettingsWindow : Window
         }
         RefreshWeatherLocationList();
         NewWeatherCityTextBox.Text = "";
+        WeatherProviderCombo.SelectedIndex =
+            defaults.WeatherProvider == WeatherProviderKind.QWeather ? 1 : 0;
         WeatherApiUrlTextBox.Text = defaults.WeatherApiUrl;
+        QWeatherApiHostTextBox.Text = defaults.QWeatherApiHost;
+        QWeatherDeveloperIdTextBox.Text = defaults.QWeatherDeveloperId;
+        QWeatherProjectIdTextBox.Text = defaults.QWeatherProjectId;
+        QWeatherKeyIdTextBox.Text = defaults.QWeatherKeyId;
+        QWeatherPrivateKeyTextBox.Text = defaults.QWeatherPrivateKey;
+        UpdateWeatherProviderPanels();
         WeatherRefreshCombo.SelectedIndex = Array.IndexOf(WeatherRefreshValues, defaults.WeatherRefreshMinutes);
         ShowHistoryTodayCheckBox.IsChecked = defaults.ShowHistoryToday;
         HistoryEventsCheckBox.IsChecked = true;
@@ -1593,9 +1719,43 @@ public partial class SettingsWindow : Window
         WeekStartSunday.IsChecked = defaults.WeekStartDay == WeekStartDay.Sunday;
         WeekStartMonday.IsChecked = defaults.WeekStartDay == WeekStartDay.Monday;
         ShowWeekNumbersCheckBox.IsChecked = defaults.ShowWeekNumbers;
+        TaskbarClockTakeoverCheckBox.IsChecked = defaults.TaskbarClockTakeover;
+        TaskbarClockReplaceTextCheckBox.IsChecked = defaults.TaskbarClockReplaceText;
+        TaskbarClockSecondsCheckBox.IsChecked = defaults.TaskbarClockShowSeconds;
+        TaskbarClockWeekdayCheckBox.IsChecked = defaults.TaskbarClockShowWeekday;
+        TaskbarClockLunarCheckBox.IsChecked = defaults.TaskbarClockShowLunar;
+        InitializeTaskbarClockFontSizes(defaults.TaskbarClockFontSize);
+        UpdateTaskbarClockStylePanelState();
         SelectRunnerCardByName(defaults.RunnerName);
         _showRunnerInTray = defaults.ShowRunnerInTray;
         UpdateRunnerVisibilityButton();
+    }
+
+    private void TaskbarClockReplaceTextCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateTaskbarClockStylePanelState();
+    }
+
+    private void InitializeTaskbarClockFontSizes(int fontSize)
+    {
+        if (TaskbarClockFontSizeComboBox == null)
+            return;
+
+        TaskbarClockFontSizeComboBox.Items.Clear();
+        for (int size = 10; size <= 16; size++)
+            TaskbarClockFontSizeComboBox.Items.Add(size);
+
+        TaskbarClockFontSizeComboBox.SelectedItem = Math.Clamp(fontSize, 10, 16);
+    }
+
+    private void UpdateTaskbarClockStylePanelState()
+    {
+        if (TaskbarClockStylePanel == null || TaskbarClockReplaceTextCheckBox == null)
+            return;
+
+        bool enabled = TaskbarClockReplaceTextCheckBox.IsChecked == true;
+        TaskbarClockStylePanel.IsEnabled = enabled;
+        TaskbarClockStylePanel.Opacity = enabled ? 1.0 : 0.45;
     }
 
     private void ApplyAutoStartup(bool enable)

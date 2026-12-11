@@ -31,7 +31,8 @@ public sealed record WeatherInfo(
     double UvIndex,
     double DewPoint,
     double Visibility,
-    IReadOnlyList<WeatherForecastDay> Forecast);
+    IReadOnlyList<WeatherForecastDay> Forecast,
+    string? ProviderIconCode = null);
 
 /// <summary>
 /// 一天的天气预报。
@@ -53,4 +54,5 @@ public sealed record WeatherForecastDay(
     double PrecipitationSum,
     double UvIndexMax,
     string Sunrise,
-    string Sunset);
+    string Sunset,
+    string? ProviderIconCode = null);

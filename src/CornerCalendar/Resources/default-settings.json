@@ -14,6 +14,12 @@
   "UpcomingDays": 7,
   "WeekStartDay": "Monday",
   "ShowWeekNumbers": true,
+  "TaskbarClockTakeover": false,
+  "TaskbarClockReplaceText": true,
+  "TaskbarClockShowSeconds": true,
+  "TaskbarClockShowWeekday": true,
+  "TaskbarClockShowLunar": true,
+  "TaskbarClockFontSize": 12,
   "RunnerName": "icosahedron-frames",
   "ShowRunnerInTray": true,
   "WeatherLocations": [
@@ -21,7 +27,13 @@
     "\u5927\u8FDE",
     "\u6210\u90FD"
   ],
+  "WeatherProvider": "OpenMeteo",
   "WeatherApiUrl": "https://api.open-meteo.com/v1/forecast",
+  "QWeatherApiHost": "",
+  "QWeatherDeveloperId": "",
+  "QWeatherProjectId": "",
+  "QWeatherKeyId": "",
+  "QWeatherPrivateKey": "",
   "WeatherRefreshMinutes": 120,
   "ShowHistoryToday": true,
   "HistoryCategories": [

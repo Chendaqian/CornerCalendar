@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CornerCalendar.Core.Models;
 
 namespace CornerCalendar.Core.Services;
@@ -136,19 +137,67 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
     {
         foreach (CalendarEvent calendarEvent in events)
         {
-            string title = CleanHolidayName(RemoveBrackets(calendarEvent.Title));
+            string title = ExtractFestivalName(calendarEvent.Title);
             if (string.IsNullOrWhiteSpace(title))
                 continue;
 
             ChinaCalendarDayInfoBuilder builder = GetBuilder(builders, calendarEvent.StartTime.Date);
             int priority = GetFestivalPriority(title, calendarEvent.Description);
-            if (priority > builder.LunarFestivalPriority)
+            // 同一天常同时出现“国家公祭日”和“南京大屠杀遇难者国家公祭日”两条 ICS 记录，
+            // 日期格里放不下全称，同级时保留更短的名称。
+            if (priority > builder.LunarFestivalPriority
+                || (priority == builder.LunarFestivalPriority
+                    && builder.LunarFestival is { Length: > 0 } existing
+                    && title.Length < existing.Length))
             {
                 builder.LunarFestival = title;
                 builder.LunarFestivalPriority = priority;
             }
         }
     }
+
+    /// <summary>
+    /// 节日名称优先取括号内的简短形式，并去掉“·89周年”这类缀在标题后面的注记，
+    /// 避免日期格只能用省略号截断。
+    /// </summary>
+    internal static string ExtractFestivalName(string rawTitle)
+    {
+        string title = RemoveBrackets(rawTitle);
+
+        // “[中国人的平安夜]”这类前缀是订阅源的分类标签，日期格只放名称本身。
+        title = Regex.Replace(title, @"^[\[［][^\]］]*[\]］]", string.Empty).Trim();
+
+        int annotation = title.IndexOf('·');
+        if (annotation > 0)
+            title = title[..annotation];
+
+        title = CleanHolidayName(title);
+        if (FestivalDisplayNames.TryGetValue(title, out string? displayName))
+            return displayName;
+
+        // “长津湖战役胜利76周年纪念日”这类标题的周年数逐年变化，用模式匹配保持简称稳定。
+        foreach ((Regex pattern, string name) in FestivalDisplayNamePatterns)
+        {
+            if (pattern.IsMatch(title))
+                return name;
+        }
+
+        return title;
+    }
+
+    /// <summary>
+    /// 日期格宽度有限，少数全长名称改用通用简称展示；日期和节日定义仍全部来自 ICS。
+    /// </summary>
+    private static readonly Dictionary<string, string> FestivalDisplayNames = new(StringComparer.Ordinal)
+    {
+        ["南京大屠杀死难者国家公祭日"] = "国家公祭日",
+        ["澳门回归纪念日"] = "澳门回归",
+    };
+
+    private static readonly (Regex Pattern, string DisplayName)[] FestivalDisplayNamePatterns =
+    [
+        (new Regex(@"^长津湖战役胜利\d+周年纪念日$", RegexOptions.Compiled), "长津湖战役"),
+    ];
 
     /// <summary>
     /// 传统农历节日优先于纪念日。优先级只用于同一天“至多显示一个”标签，
@@ -188,23 +237,50 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
     {
         foreach (CalendarEvent calendarEvent in events)
         {
-            string title = RemoveBrackets(calendarEvent.Title);
-            string[] parts = title.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2)
-            {
-                string lunarDate = string.Join(' ', parts.Take(2));
-                ChinaCalendarDayInfoBuilder builder = GetBuilder(builders, calendarEvent.StartTime.Date);
-                builder.LunarDate = lunarDate;
+            string lunarDate = ExtractLunarDate(calendarEvent.Title);
+            if (string.IsNullOrWhiteSpace(lunarDate))
+                continue;
 
-                (string suitableActivities, string avoidActivities) =
-                    ParseSuitableAvoid(calendarEvent.Description);
-                if (!string.IsNullOrWhiteSpace(suitableActivities))
-                    builder.SuitableActivities = suitableActivities;
-                if (!string.IsNullOrWhiteSpace(avoidActivities))
-                    builder.AvoidActivities = avoidActivities;
-            }
+            ChinaCalendarDayInfoBuilder builder = GetBuilder(builders, calendarEvent.StartTime.Date);
+            builder.LunarDate = lunarDate;
+
+            (string suitableActivities, string avoidActivities) =
+                ParseSuitableAvoid(calendarEvent.Description);
+            if (!string.IsNullOrWhiteSpace(suitableActivities))
+                builder.SuitableActivities = suitableActivities;
+            if (!string.IsNullOrWhiteSpace(avoidActivities))
+                builder.AvoidActivities = avoidActivities;
         }
     }
+
+    /// <summary>
+    /// 从 ICS 标题提取农历“月名 + 日名”：新格式形如“『丙辰日 庚子月 丙午[马]年』 十月三十”，
+    /// 只取“』”之后的“十月三十”，不再把干支月带进每一天；旧格式“『七月 初七 2026年』”
+    /// 没有后缀，回退为括号内前两个分词。
+    /// </summary>
+    internal static string ExtractLunarDate(string rawTitle)
+    {
+        string text = rawTitle.Trim();
+        int marker = Math.Max(text.LastIndexOf('』'), text.LastIndexOf('」'));
+        string suffix = marker >= 0 && marker + 1 < text.Length
+            ? text[(marker + 1)..]
+            : string.Empty;
+
+        // 订阅源把月名和日名连写成“十月三十”，拆开后才好按“初一显示月名”的规则展示。
+        Match match = LunarSuffixPattern.Match(suffix.Trim());
+        if (match.Success)
+            return $"{match.Groups[1].Value} {match.Groups[2].Value}";
+
+        string[] legacy = RemoveBrackets(rawTitle)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return legacy.Length >= 2 && legacy[0].EndsWith('月')
+            ? $"{legacy[0]} {legacy[1]}"
+            : string.Empty;
+    }
+
+    private static readonly Regex LunarSuffixPattern = new(
+        "^(闰?[正一二三四五六七八九十冬腊]月)(初[一二三四五六七八九十]|十[一二三四五六七八九]|二十|廿[一二三四五六七八九]|三十)$",
+        RegexOptions.Compiled);
 
     /// <summary>
     /// 解析订阅源 DESCRIPTION 中的宜忌信息；没有宜忌字段时由 ViewModel 使用公开规则库补齐。

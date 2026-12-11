@@ -5,6 +5,8 @@
     <!-- ISSUES #16：字号收敛为资源键（不再在 XAML 中硬编码）。
          代码侧 PopupWindow.ApplyFontSizeOffset 会按字号偏移档位整体覆写这些键，
          基准值与 PopupWindow.FontSizeResources 保持一致。 -->
+    <s:Double x:Key="FontSizeHero">20</s:Double>
+    <!-- 主面板温度大字 -->
     <s:Double x:Key="FontSizeHeading">18</s:Double>
     <!-- 月份导航箭头 -->
     <s:Double x:Key="FontSizePreviewLarge">17</s:Double>

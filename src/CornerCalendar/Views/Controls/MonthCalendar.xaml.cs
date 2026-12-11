@@ -211,7 +211,7 @@ public partial class MonthCalendar : UserControl
     private void ApplyWeekNumberVisibility()
     {
         bool visible = ShowWeekNumbers;
-        GridLength width = visible ? new GridLength(30) : new GridLength(0);
+        GridLength width = visible ? new GridLength(26) : new GridLength(0);
         WeekNumberHeaderColumn.Width = width;
         WeekNumberGridColumn.Width = width;
         WeekNumberGrid.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;

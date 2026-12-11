@@ -15,6 +15,9 @@ public partial class PopupWindow : Window
 {
     private readonly CalendarViewModel _calendarViewModel;
     private readonly AppSettings _settings;
+
+    /// <summary>最近一次弹出时的目标显示器（由任务栏点击或托盘点击传入），尺寸变化后按它重新定位。</summary>
+    private nint _targetMonitor;
     private readonly IHistoryTodayService _historyTodayService;
     private EventDetailWindow? _detailWindow;
     private DateTime? _detailDate;
@@ -107,14 +110,15 @@ public partial class PopupWindow : Window
     /// 设置与日历数据在隐藏期间已由 App.RefreshCalendarSettings 同步；
     /// 窗口实例保活复用，打开无重建成本。
     /// </remark>
-    public void ShowPopup()
+    public void ShowPopup(nint monitor = default)
     {
+        _targetMonitor = monitor;
         UpdateSenScheduleButton();
         _ = _calendarViewModel.RefreshForNewDayAsync();
         _dayChangeTimer.Start();
         StartWeatherLoad();
         Show();
-        WindowPositionHelper.PositionNearTaskbar(this);
+        WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
         Activate();
     }
 
@@ -140,6 +144,7 @@ public partial class PopupWindow : Window
         int count = _weatherLocations.Count;
         WeatherPageText.Text = $"{_weatherIndex + 1}/{count}";
         bool canSwitch = count > 1;
+        WeatherPager.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
         PreviousWeatherButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
         NextWeatherButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -168,15 +173,16 @@ public partial class PopupWindow : Window
         string location = _weatherLocations[index];
         WeatherIconHost.Content = null;
         WeatherCityText.Text = string.IsNullOrWhiteSpace(location) ? "自动定位" : location;
-        WeatherSummaryText.Text = "加载天气中...";
+        WeatherConditionRun.Text = "加载天气中...";
         SetWeatherSummary(null, null);
+        ApplyWeatherSurface(WeatherIconKind.Unknown);
 
         try
         {
             WeatherInfo? weather = await WeatherService.GetWeatherAsync(
                 location,
                 cancellationToken,
-                _settings.WeatherApiUrl,
+                WeatherProviderOptions.FromSettings(_settings),
                 _settings.WeatherRefreshMinutes,
                 forceRefresh);
             if (cancellationToken.IsCancellationRequested || index != _weatherIndex)
@@ -186,15 +192,19 @@ public partial class PopupWindow : Window
             {
                 _currentWeather = null;
                 _pendingForecastOpen = false;
-                WeatherSummaryText.Text = "天气获取失败";
+                ApplyWeatherSurface(WeatherIconKind.Unknown);
+                WeatherConditionRun.Text = "天气获取失败";
                 WeatherSection.ToolTip = "天气获取失败";
                 return;
             }
 
             _currentWeather = weather;
-            WeatherIconHost.Content = WeatherIconFactory.Create(weather.IconKind);
+            ApplyWeatherSurface(weather.IconKind);
+            WeatherIconHost.Content = WeatherIconFactory.Create(
+                weather.IconKind,
+                weather.ProviderIconCode);
             WeatherCityText.Text = weather.City;
-            WeatherSummaryText.Text = weather.Description;
+            WeatherConditionRun.Text = weather.Description;
             WeatherForecastDay? today = weather.Forecast
                 .FirstOrDefault(day => day.Date.Date == DateTime.Today);
             SetWeatherSummary(weather, today);
@@ -221,7 +231,7 @@ public partial class PopupWindow : Window
             if (!cancellationToken.IsCancellationRequested && index == _weatherIndex)
             {
                 _pendingForecastOpen = false;
-                WeatherSummaryText.Text = "天气获取失败";
+                WeatherConditionRun.Text = "天气获取失败";
             }
         }
     }
@@ -320,7 +330,7 @@ public partial class PopupWindow : Window
     /// </summary>
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        WindowPositionHelper.PositionNearTaskbar(this);
+        WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
     }
 
     /// <summary>
@@ -339,6 +349,30 @@ public partial class PopupWindow : Window
         Calendar.UpdateWeekHeaders(_calendarViewModel.WeekStartDay);
         Calendar.ShowWeekNumbers = _settings.ShowWeekNumbers;
         UpdateSenScheduleButton();
+
+        // #7 天气氛围渐变：主题切换后重新取当前主题下的渐变画刷
+        ApplyWeatherSurface(_currentWeather?.IconKind ?? WeatherIconKind.Unknown);
+    }
+
+    /// <summary>
+    /// 按天气状态给天气卡片换氛围渐变底色；未知或加载中时使用中性底色。
+    /// 使用动态资源引用，跟随系统切换深浅主题时无需重新取画刷。
+    /// </summary>
+    private void ApplyWeatherSurface(WeatherIconKind iconKind)
+    {
+        string resourceKey = iconKind switch
+        {
+            WeatherIconKind.Clear => "WeatherSurfaceClearBrush",
+            WeatherIconKind.PartlyCloudy => "WeatherSurfacePartlyCloudyBrush",
+            WeatherIconKind.Cloudy => "WeatherSurfaceCloudyBrush",
+            WeatherIconKind.Fog => "WeatherSurfaceFogBrush",
+            WeatherIconKind.Rain => "WeatherSurfaceRainBrush",
+            WeatherIconKind.Snow => "WeatherSurfaceSnowBrush",
+            WeatherIconKind.Thunder => "WeatherSurfaceThunderBrush",
+            _ => "WeatherSurfaceDefaultBrush"
+        };
+
+        WeatherSection.SetResourceReference(Border.BackgroundProperty, resourceKey);
     }
 
     private void UpdateSenScheduleButton()
@@ -395,6 +429,7 @@ public partial class PopupWindow : Window
     /// </summary>
     private static readonly (string Key, double Base)[] FontSizeResources =
     {
+        ("FontSizeHero", 20),
         ("FontSizeHeading", 18),
         ("FontSizePreviewLarge", 17),
         ("FontSizeWindowTitle", 15),
@@ -486,7 +521,9 @@ public partial class PopupWindow : Window
         }
 
         CurrentTemperatureRun.Text = $"{weather.Temperature:F0}°";
-        CurrentTemperatureRun.Foreground = GetTemperatureBrush(weather.Temperature);
+        CurrentTemperatureRun.SetResourceReference(
+            System.Windows.Documents.TextElement.ForegroundProperty,
+            GetTemperatureBrushKey(weather.Temperature));
         WeatherPrecipitationRun.Text = today == null
             ? "--%"
             : $"{today.PrecipitationProbability:F0}%";
@@ -495,17 +532,18 @@ public partial class PopupWindow : Window
             : $"{today.WindSpeed:F0} km/h";
         WeatherFeelsLikeRun.Text = $"{weather.FeelsLikeTemperature:F0}°";
         WeatherHumidityRun.Text = $"{weather.RelativeHumidity:F0}%";
-        WeatherFeelsLikeRun.Foreground = GetTemperatureBrush(weather.FeelsLikeTemperature);
+        WeatherFeelsLikeRun.SetResourceReference(
+            System.Windows.Documents.TextElement.ForegroundProperty,
+            GetTemperatureBrushKey(weather.FeelsLikeTemperature));
     }
 
-    private static System.Windows.Media.Brush? GetTemperatureBrush(double temperature)
+    private static string GetTemperatureBrushKey(double temperature)
     {
-        string resourceKey = temperature < 15
+        return temperature < 15
             ? "WeatherColdBrush"
             : temperature > 25
                 ? "WeatherWarmBrush"
                 : "TextPrimaryBrush";
-        return Application.Current.TryFindResource(resourceKey) as System.Windows.Media.Brush;
     }
 
     private void CloseWeatherForecastWindow()
@@ -564,7 +602,6 @@ public partial class PopupWindow : Window
         bool hasEvents = _calendarViewModel.UpcomingEvents.Count > 0;
         EventScrollViewer.Visibility = hasEvents ? Visibility.Visible : Visibility.Collapsed;
         NoEventsText.Visibility = hasEvents ? Visibility.Collapsed : Visibility.Visible;
-        EndMarker.Visibility = hasEvents ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>

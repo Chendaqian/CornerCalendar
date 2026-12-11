@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -9,6 +10,20 @@ namespace CornerCalendar.Core.Helpers;
 /// </summary>
 public static class WindowPositionHelper
 {
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+
+    private enum TaskbarEdge
+    {
+        Bottom,
+        Top,
+        Left,
+        Right
+    }
+
+    // XAML 配置的 MaxHeight 与每次定位临时收缩的值必须分开，否则从矮屏回到高屏后无法恢复。
+    private static readonly ConditionalWeakTable<Window, StrongBox<double>> ConfiguredMaxHeights = new();
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
     {
@@ -40,90 +55,176 @@ public static class WindowPositionHelper
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     private static extern bool GetMonitorInfo(nint hMonitor, ref MONITORINFO lpmi);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(nint hwnd, out RECT rect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int width, int height, uint flags);
+
+    /// <summary>显示器逻辑 DPI（96 表示 100%）。取不到时按 100%。</summary>
+    private static double GetMonitorScale(nint hMonitor)
+    {
+        try
+        {
+            if (GetDpiForMonitor(hMonitor, 0 /* MDT_EFFECTIVE_DPI */, out uint dpiX, out _) == 0 && dpiX > 0)
+                return dpiX / 96.0;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+        }
+
+        return 1.0;
+    }
+
     /// <summary>
     /// 将窗口定位到任务栏右下角上方，同时限制最大高度不超出屏幕。
-    /// 必须在窗口 Show() 之后调用（需要窗口句柄和 DPI 信息）。
+    /// 必须在窗口 Show() 之后调用（需要窗口句柄）。
     /// </summary>
     public static void PositionNearTaskbar(Window window)
     {
         PositionNearTaskbar(window, nint.Zero);
     }
 
+    /// <summary>
+    /// 将窗口定位到指定显示器（未指定时取窗口所在显示器）任务栏右下角上方。
+    /// 直接用物理像素调用 SetWindowPos，避免混合 DPI 下 WPF 的 DIP 坐标换算错位。
+    /// </summary>
     public static void PositionNearTaskbar(Window window, nint monitorHandle)
     {
-        PresentationSource source = PresentationSource.FromVisual(window);
-        if (source?.CompositionTarget == null) return;
-
-        // DPI 缩放因子：物理像素 → DIPs
-        double dpiScaleX = source.CompositionTarget.TransformFromDevice.M11;
-        double dpiScaleY = source.CompositionTarget.TransformFromDevice.M22;
-
-        // 获取窗口所在显示器的句柄
         nint hwnd = new WindowInteropHelper(window).Handle;
-        if (hwnd == nint.Zero) return;
+        if (hwnd == nint.Zero)
+            return;
 
-        // Windows 的主显示器包含虚拟屏幕坐标 (0, 0)，通过系统 API 获取主显示器，
-        // 不使用触发来源显示器，确保程序窗口始终只出现在主显示器。
-        nint hMonitor = MonitorFromPoint(new POINT { X = 0, Y = 0 }, 2 /* MONITOR_DEFAULTTONEAREST */);
+        // 触发来源显示器优先：点击哪块任务栏就显示在哪块屏幕
+        nint hMonitor = monitorHandle != nint.Zero
+            ? monitorHandle
+            : MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
         if (hMonitor == nint.Zero)
-            hMonitor = monitorHandle != nint.Zero
-                ? monitorHandle
-                : MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
-        MONITORINFO monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+            hMonitor = MonitorFromPoint(new POINT { X = 0, Y = 0 }, 2 /* MONITOR_DEFAULTTONEAREST */);
 
-        double workRight, workBottom, workTop;
+        MONITORINFO monitorInfo = new() { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(hMonitor, ref monitorInfo))
+            return;
 
-        if (GetMonitorInfo(hMonitor, ref monitorInfo))
+        double scale = GetMonitorScale(hMonitor);
+        const double margin = 8;
+        const int horizontalMargin = 12;
+
+        // 每次定位先把 MaxHeight 恢复成 XAML 配置值，再按目标显示器重新收缩；
+        // 否则从矮屏切到高屏后会一直沿用上一次算出的矮屏上限。
+        double configuredMaxHeight = GetConfiguredMaxHeight(window);
+        window.MaxHeight = configuredMaxHeight;
+
+        double workHeightDips = (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) / scale;
+        double maxHeight = workHeightDips - margin;
+        if (configuredMaxHeight > 0 && configuredMaxHeight < maxHeight)
+            maxHeight = configuredMaxHeight;
+        window.MaxHeight = maxHeight;
+
+        // 面板可能刚在另一块 DPI 不同的屏幕上显示过；按逻辑尺寸乘目标缩放重算，
+        // 不能复用旧物理矩形，否则跨屏后右/下边缘可能超出工作区。
+        double logicalWidth = window.Width;
+        double logicalHeight = window.Height;
+        if (!double.IsFinite(logicalWidth) || logicalWidth <= 0)
+            logicalWidth = window.ActualWidth;
+        if (!double.IsFinite(logicalHeight) || logicalHeight <= 0)
+            logicalHeight = window.ActualHeight;
+
+        int width;
+        int height;
+        if (double.IsFinite(logicalWidth) && logicalWidth > 0
+            && double.IsFinite(logicalHeight) && logicalHeight > 0)
         {
-            // Win32 返回的是物理像素，转为 DIPs
-            workRight = monitorInfo.rcWork.Right * dpiScaleX;
-            workBottom = monitorInfo.rcWork.Bottom * dpiScaleY;
-            workTop = monitorInfo.rcWork.Top * dpiScaleY;
+            width = (int)Math.Ceiling(logicalWidth * scale);
+            height = (int)Math.Ceiling(logicalHeight * scale);
+        }
+        else if (GetWindowRect(hwnd, out RECT native) && native.Right > native.Left && native.Bottom > native.Top)
+        {
+            width = native.Right - native.Left;
+            height = native.Bottom - native.Top;
         }
         else
         {
-            // 回退
-            Rect workArea = SystemParameters.WorkArea;
-            workRight = workArea.Right;
-            workBottom = workArea.Bottom;
-            workTop = workArea.Top;
-        }
-
-        // 可用高度（工作区顶部到底部）
-        double availableHeight = workBottom - workTop;
-        double margin = 8; // 底部留白
-
-        // 限制窗口最大高度不超过可用高度
-        double maxHeight = availableHeight - margin;
-        if (window.MaxHeight > 0 && window.MaxHeight < maxHeight)
-        {
-            // XAML 中设置的 MaxHeight 更小则尊重它
-            maxHeight = window.MaxHeight;
-        }
-        window.MaxHeight = maxHeight;
-
-        // 使用窗口实际渲染尺寸
-        double windowWidth = window.ActualWidth;
-        double windowHeight = window.ActualHeight;
-
-        if (windowWidth <= 0 || windowHeight <= 0)
-        {
             window.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            windowWidth = window.DesiredSize.Width;
-            windowHeight = window.DesiredSize.Height;
+            width = (int)Math.Ceiling(window.DesiredSize.Width * scale);
+            height = (int)Math.Ceiling(window.DesiredSize.Height * scale);
         }
 
-        // 确保不会超出最大高度
-        windowHeight = Math.Min(windowHeight, maxHeight);
+        if (width <= 0 || height <= 0)
+            return;
 
-        double left = workRight - windowWidth - 12;
-        double top = workBottom - windowHeight - margin;
+        int workWidth = monitorInfo.rcWork.Right - monitorInfo.rcWork.Left;
+        if (width > workWidth)
+            width = workWidth;
 
-        if (left < 0) left = 4;
-        if (top < workTop) top = workTop;
+        int maxHeightPhysical = (int)Math.Round(maxHeight * scale);
+        if (maxHeightPhysical > 0 && height > maxHeightPhysical)
+            height = maxHeightPhysical;
 
-        window.Left = left;
-        window.Top = top;
+        TaskbarEdge edge = DetectTaskbarEdge(monitorInfo);
+        int left;
+        int top;
+        switch (edge)
+        {
+            case TaskbarEdge.Top:
+                left = monitorInfo.rcWork.Right - width - horizontalMargin;
+                top = monitorInfo.rcWork.Top + (int)Math.Round(margin);
+                break;
+            case TaskbarEdge.Left:
+                left = monitorInfo.rcWork.Left + (int)Math.Round(margin);
+                top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
+                break;
+            case TaskbarEdge.Right:
+                left = monitorInfo.rcWork.Right - width - (int)Math.Round(margin);
+                top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
+                break;
+            default:
+                left = monitorInfo.rcWork.Right - width - horizontalMargin;
+                top = monitorInfo.rcWork.Bottom - height - (int)Math.Round(margin);
+                break;
+        }
+
+        // 贴边内缩只在剩余空间够用时生效：窗口宽度已占满工作区时再加 4px 会把右/下边缘顶出屏幕。
+        int slackX = Math.Max(0, workWidth - width);
+        int slackY = Math.Max(0, (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) - height);
+        int insetX = Math.Min(4, slackX);
+        int insetY = Math.Min(4, slackY);
+        int minLeft = monitorInfo.rcWork.Left + insetX;
+        int maxLeft = monitorInfo.rcWork.Right - width - insetX;
+        int minTop = monitorInfo.rcWork.Top + insetY;
+        int maxTop = monitorInfo.rcWork.Bottom - height - insetY;
+        left = Math.Clamp(left, minLeft, maxLeft);
+        top = Math.Clamp(top, minTop, maxTop);
+
+        // 显式传宽高：跨 DPI 后旧物理尺寸不能原样保留，否则会越过工作区边缘。
+        _ = SetWindowPos(hwnd, nint.Zero, left, top, width, height, SwpNoZOrder | SwpNoActivate);
+    }
+
+    private static double GetConfiguredMaxHeight(Window window)
+    {
+        StrongBox<double> box = ConfiguredMaxHeights.GetValue(
+            window,
+            static w => new StrongBox<double>(w.MaxHeight));
+        return box.Value;
+    }
+
+    /// <summary>通过工作区与显示器矩形的差值判断任务栏在哪条边。</summary>
+    private static TaskbarEdge DetectTaskbarEdge(in MONITORINFO info)
+    {
+        int topGap = info.rcWork.Top - info.rcMonitor.Top;
+        int bottomGap = info.rcMonitor.Bottom - info.rcWork.Bottom;
+        int leftGap = info.rcWork.Left - info.rcMonitor.Left;
+        int rightGap = info.rcMonitor.Right - info.rcWork.Right;
+        int maxGap = Math.Max(Math.Max(topGap, bottomGap), Math.Max(leftGap, rightGap));
+        if (maxGap <= 0)
+            return TaskbarEdge.Bottom;
+        if (topGap == maxGap)
+            return TaskbarEdge.Top;
+        if (bottomGap == maxGap)
+            return TaskbarEdge.Bottom;
+        if (leftGap == maxGap)
+            return TaskbarEdge.Left;
+        return TaskbarEdge.Right;
     }
 
     public static void PositionBeside(Window popup, Window anchor)
@@ -217,4 +318,7 @@ public static class WindowPositionHelper
         popup.Left = left;
         popup.Top = top;
     }
+
+    [DllImport("Shcore.dll")]
+    private static extern int GetDpiForMonitor(nint hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 }

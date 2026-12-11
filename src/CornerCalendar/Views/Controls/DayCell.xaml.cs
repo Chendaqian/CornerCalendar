@@ -55,13 +55,8 @@ public partial class DayCell : UserControl
         // 日期数字
         cell.DayText.Text = day.Date.Day.ToString();
 
-        // 今日高亮
-        cell.TodayCircle.Visibility = day.IsToday ? Visibility.Visible : Visibility.Collapsed;
-        SetDayTextBrush(cell, day, isSelected: false);
-
-        cell.DayText.FontWeight = day.IsToday ? FontWeights.Bold : FontWeights.Normal;
-
-        UpdateSenVisuals(cell, day);
+        // 今日高亮、选中态与文字颜色统一走同一套状态刷新
+        UpdateDayState(cell, day);
 
         cell.HolidayBadge.Visibility = Visibility.Collapsed;
         if (day.IsWorkday)
@@ -88,7 +83,7 @@ public partial class DayCell : UserControl
         string infoText = GetCalendarInfoText(day);
 
         cell.CalendarInfoText.Text = infoText;
-        cell.CalendarInfoText.Visibility = string.IsNullOrEmpty(infoText)
+        cell.CalendarInfoText.Visibility = !day.IsCurrentMonth || string.IsNullOrEmpty(infoText)
             ? Visibility.Collapsed
             : Visibility.Visible;
         cell.CalendarInfoText.SetResourceReference(
@@ -109,16 +104,16 @@ public partial class DayCell : UserControl
         AppendSenTooltips(tooltipLines, day);
         cell.ToolTip = string.Join(Environment.NewLine, tooltipLines);
 
-        // 事件圆点 - 最多3个，按事件显示；同一数据源的多个事件也分别显示。
+        // 事件指示 - 最多两条胶囊，颜色对应事件本身；同一数据源的多个事件也分别显示。
         if (day.HasEvents && day.Events.Count > 0)
         {
             List<string> eventColors = day.Events
-                .Take(3)
+                .Take(2)
                 .Select(e => e.Color)
                 .ToList();
 
             cell.EventDots.Visibility = Visibility.Visible;
-            System.Windows.Shapes.Ellipse[] dots = new[] { cell.Dot1, cell.Dot2, cell.Dot3 };
+            System.Windows.Shapes.Shape[] dots = new[] { cell.Dot1, cell.Dot2 };
             for (int i = 0; i < dots.Length; i++)
             {
                 if (i < eventColors.Count)
@@ -148,24 +143,40 @@ public partial class DayCell : UserControl
             cell.EventDots.Visibility = Visibility.Collapsed;
             cell.Dot1.Visibility = Visibility.Collapsed;
             cell.Dot2.Visibility = Visibility.Collapsed;
-            cell.Dot3.Visibility = Visibility.Collapsed;
         }
     }
 
     private static void OnIsSelectedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         DayCell cell = (DayCell)d;
-        bool isSelected = (bool)e.NewValue;
+        if (cell.DayData is not { } day)
+            return;
 
-        // 选中状态：显示蓝色边框圆圈（仅非今日时显示，今日有自己的填充圆）
-        if (cell.DayData is { IsToday: false })
-        {
-            cell.SelectedCircle.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
-            SetDayTextBrush(cell, cell.DayData, isSelected);
-        }
+        UpdateDayState(cell, day);
+    }
 
-        if (cell.DayData is not null)
-            UpdateSenVisuals(cell, cell.DayData);
+    /// <summary>
+    /// 统一刷新今日、选中、今天+选中三种互斥状态以及日期数字颜色。
+    /// </summary>
+    private static void UpdateDayState(DayCell cell, CalendarDay day)
+    {
+        bool isToday = day.IsToday;
+        bool isSelected = cell.IsSelected;
+
+        // 今日实心圆、普通选中描边圆、今天+选中的同心环三者互斥，避免叠成两层实心蓝。
+        cell.TodayCircle.Visibility = isToday ? Visibility.Visible : Visibility.Collapsed;
+        cell.SelectedCircle.Visibility = isSelected && !isToday
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        cell.TodaySelectedRing.Visibility = isSelected && isToday
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        // 选中态优先于周末色：选中周六、周日时数字统一变品牌蓝，避免红字配蓝框。
+        SetDayTextBrush(cell, day, isSelected);
+        cell.DayText.FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal;
+
+        UpdateSenVisuals(cell, day);
     }
 
     private void OnDayClick(object sender, MouseButtonEventArgs e)
@@ -205,7 +216,11 @@ public partial class DayCell : UserControl
             return string.Empty;
 
         string[] lunarParts = day.LunarDate.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return lunarParts.Length > 0 ? lunarParts[^1] : day.LunarDate;
+        string lunarDay = lunarParts.Length > 0 ? lunarParts[^1] : day.LunarDate;
+
+        // 农历初一显示月份（如“冬月”），其余日期显示“初二”这类日名：
+        // 旧 ICS 标题里每天都带着“庚子月”，逐格重复既占空间又打断阅读。
+        return lunarDay == "初一" && lunarParts.Length > 1 ? lunarParts[0] : lunarDay;
     }
 
     private static void UpdateSenVisuals(DayCell cell, CalendarDay day)

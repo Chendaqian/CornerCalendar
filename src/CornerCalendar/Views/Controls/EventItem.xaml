@@ -1,12 +1,12 @@
 <UserControl x:Class="CornerCalendar.Views.Controls.EventItem"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Height="47">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Border x:Name="HoverBorder"
             CornerRadius="6"
-            Margin="5,3,5,3">
-        <Grid Margin="10,0,10,0">
+            Margin="5,1,5,1"
+            Padding="10,4">
+        <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="3" />   <!-- 颜色条 -->
                 <ColumnDefinition Width="10" />   <!-- 间距 -->
@@ -20,30 +20,18 @@
                        VerticalAlignment="Stretch"
                        Margin="0,2,0,2" />
 
-            <!-- 内容区域 -->
+            <!-- 内容区域：第一行标题，第二行时间/日期/所属日历 -->
             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TitleText"
+                           FontSize="{DynamicResource FontSizeBody}"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
 
-                    <!-- 事件标题 -->
-                    <TextBlock Grid.Column="0"
-                               x:Name="TitleText"
-                               FontSize="{DynamicResource FontSizeBody}"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" />
-
-                    <!-- 时间 -->
-                    <TextBlock x:Name="TimeText"
-                               Grid.Column="1"
-                               FontSize="{DynamicResource FontSizeSecondary}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center"
-                               Margin="8,0,0,0" />
-                </Grid>
+                <TextBlock x:Name="MetaText"
+                           FontSize="{DynamicResource FontSizeCaption}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,2,0,0" />
             </StackPanel>
         </Grid>
     </Border>

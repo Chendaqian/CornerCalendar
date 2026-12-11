@@ -27,3 +27,6 @@ Desktop.ini
 
 ## Local agent config
 .claude/
+
+## 原生任务栏时钟插件构建产物
+src/TaskbarClockHook/build/

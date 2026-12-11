@@ -45,71 +45,81 @@
                        VerticalAlignment="Center" />
         </Border>
 
-        <!-- 森日程阶段圆圈；今日和蓝色选中圆圈位于更高视觉层 -->
-        <Ellipse x:Name="SenCircle"
-                 Width="28" Height="28"
-                 Fill="Transparent"
-                 StrokeThickness="2"
-                 Visibility="Collapsed"
-                 VerticalAlignment="Top"
-                 Margin="0,8,0,0" />
+        <!-- 日期格头部：圆圈与数字共用一个 26×26 的定位框，保证数字在圆内垂直居中。
+             圆圈由 28 缩到 26，配合 1.1 倍窗口缩放后视觉直径仍约 28px，上下留白更均匀。 -->
+        <Grid Width="26" Height="26"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Margin="0,7,0,0">
 
-        <!-- 今日高亮圆形背景（缩小，不遮挡农历） -->
-        <Ellipse x:Name="TodayCircle"
-                 Width="28" Height="28"
-                 Fill="{DynamicResource TodayAccentBrush}"
-                 Visibility="Collapsed"
-                 VerticalAlignment="Top"
-                 Margin="0,8,0,0" />
+            <!-- 森日程阶段圆圈；今日和蓝色选中圆圈位于更高视觉层 -->
+            <Ellipse x:Name="SenCircle"
+                     StrokeThickness="2"
+                     Fill="Transparent"
+                     Visibility="Collapsed" />
 
-        <!-- 选中日期圆形边框 -->
-        <Ellipse x:Name="SelectedCircle"
-                 Width="28" Height="28"
+            <!-- 今日高亮圆形背景（缩小，不遮挡农历） -->
+            <Ellipse x:Name="TodayCircle"
+                     Fill="{DynamicResource TodayAccentBrush}"
+                     Visibility="Collapsed" />
+
+            <!-- 选中日期：浅蓝半透明填充 + 1.5px 描边，形成完整的高亮按钮 -->
+            <Ellipse x:Name="SelectedCircle"
+                     Stroke="{DynamicResource TodayAccentBrush}"
+                     StrokeThickness="1.5"
+                     Fill="{DynamicResource SelectedFillBrush}"
+                     Visibility="Collapsed" />
+
+            <!-- 日期数字 -->
+            <TextBlock x:Name="DayText"
+                       Text="{Binding DayNumber}"
+                       FontSize="{DynamicResource FontSizeItemTitle}"
+                       FontWeight="Normal"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+        </Grid>
+
+        <!-- 今天同时被选中：实心圆外再加一圈淡色同心环，避免点击今天没有样式反馈。
+             环放在 26×26 头部框之外，否则超出布局槽会被裁剪成四段弧。 -->
+        <Ellipse x:Name="TodaySelectedRing"
+                 Width="32" Height="32"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Top"
+                 Margin="0,4,0,0"
                  Stroke="{DynamicResource TodayAccentBrush}"
                  StrokeThickness="1.5"
                  Fill="Transparent"
-                 Visibility="Collapsed"
-                 VerticalAlignment="Top"
-                 Margin="0,8,0,0" />
+                 Opacity="0.5"
+                 Visibility="Collapsed" />
 
-        <!-- 日期数字 -->
-        <TextBlock x:Name="DayText"
-                   Text="{Binding DayNumber}"
-                   FontSize="{DynamicResource FontSizeItemTitle}"
-                   FontWeight="Normal"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Top"
-                   Margin="0,10,0,0"
-                   Foreground="{DynamicResource TextPrimaryBrush}" />
-
-        <!-- 单行日历附加信息：节日优先，否则显示农历日（可见性由代码后台控制） -->
+        <!-- 单行日历附加信息：节日优先，否则显示农历日（可见性由代码后台控制）。
+             固定宽度 + 省略号，避免超长名称被等比压缩成不可读的小字。 -->
         <StackPanel x:Name="CalendarInfoPanel"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
                     Margin="0,0,0,11"
                     Panel.ZIndex="2">
             <TextBlock x:Name="CalendarInfoText"
+                       MaxWidth="56"
                        FontSize="{DynamicResource FontSizeCalendarInfo}"
-                       MaxWidth="48"
                        TextWrapping="NoWrap"
                        TextTrimming="CharacterEllipsis"
                        TextAlignment="Center"
-                       HorizontalAlignment="Center"
                        Foreground="{DynamicResource TextSecondaryBrush}"
                        Visibility="Collapsed" />
         </StackPanel>
 
-        <!-- 事件圆点（最多3个，颜色对应事件本身） -->
+        <!-- 事件指示：最多两条胶囊（替代旧的三圆点），颜色对应事件本身，严格贴合格底 -->
         <StackPanel x:Name="EventDots"
                     Orientation="Horizontal"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
-                    Margin="0,0,0,2"
+                    Margin="0,0,0,4"
                     Panel.ZIndex="2"
                     Visibility="Collapsed">
-            <Ellipse x:Name="Dot1" Width="4" Height="4" Margin="1,0" Visibility="Collapsed" />
-            <Ellipse x:Name="Dot2" Width="4" Height="4" Margin="1,0" Visibility="Collapsed" />
-            <Ellipse x:Name="Dot3" Width="4" Height="4" Margin="1,0" Visibility="Collapsed" />
+            <Rectangle x:Name="Dot1" Width="9" Height="3" RadiusX="1.5" RadiusY="1.5" Margin="1,0" Visibility="Collapsed" />
+            <Rectangle x:Name="Dot2" Width="9" Height="3" RadiusX="1.5" RadiusY="1.5" Margin="1,0" Visibility="Collapsed" />
         </StackPanel>
     </Grid>
 </UserControl>

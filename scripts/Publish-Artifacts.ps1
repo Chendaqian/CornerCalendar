@@ -74,6 +74,20 @@ if (-not $Version) {
 Write-Host "==> 制品版本：$Version"
 Write-Host "==> 输出目录：$OutputRoot"
 
+# ---------- 原生任务栏时钟 DLL（发布前必须存在，否则安装包会静默缺少接管能力） ----------
+$HookScript = Join-Path $RepoRoot 'scripts\build-taskbar-clock-hook.ps1'
+$HookDll = Join-Path $RepoRoot 'src\TaskbarClockHook\build\ClockTap.dll'
+if (Test-Path -LiteralPath $HookScript -PathType Leaf) {
+    Write-Host '==> 构建任务栏时钟原生 DLL'
+    & pwsh -NoProfile -ExecutionPolicy Bypass -File $HookScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "构建任务栏时钟原生 DLL 失败（退出码 $LASTEXITCODE）"
+    }
+}
+if (-not (Test-Path -LiteralPath $HookDll -PathType Leaf)) {
+    throw "找不到 ClockTap.dll：$HookDll。请先运行 scripts\build-taskbar-clock-hook.ps1。"
+}
+
 # ---------- 发布单个制品变体 ----------
 function Publish-Variant {
     param(
@@ -109,6 +123,11 @@ function Publish-Variant {
     & dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) {
         throw "发布失败：$Name（退出码 $LASTEXITCODE）"
+    }
+
+    $publishedHook = Join-Path $outDir 'ClockTap.dll'
+    if (-not (Test-Path -LiteralPath $publishedHook -PathType Leaf)) {
+        throw "制品缺少 ClockTap.dll：$outDir"
     }
 
     # 兜底：删除任何残留的 PDB

@@ -89,11 +89,11 @@ CornerCalendar stores settings, calendar caches, weather cache, and error logs u
 - `weather-cache.json`: locally cached weather results.
 - `error.log`: application error log.
 
-Weather automatic location uses a public IP geolocation service; manually configured cities use Open-Meteo geocoding. Calendar URLs configured by the user are requested directly by the application.
+Weather automatic location uses a public IP geolocation service. Manually configured cities use Open-Meteo geocoding or the QWeather GeoAPI, depending on the selected provider. Calendar URLs configured by the user are requested directly by the application.
 
 ## Configuration
 
-The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
+The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
 
 ## Project Layout
 
@@ -124,6 +124,10 @@ User-added calendars are also loaded through ICS. The Windows system calendar is
 ## License
 
 CornerCalendar is released under the [MIT License](LICENSE.txt).
+
+## Weather Icons
+
+The QWeather icons are provided by [QWeather Icons](https://icons.qweather.com/) and are used under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license; all rights remain with QWeather. The icon font and its license are distributed with the application, with the license text at `Resources/Fonts/qweather-icons-LICENSE.txt`.
 
 ## Contributors
 
