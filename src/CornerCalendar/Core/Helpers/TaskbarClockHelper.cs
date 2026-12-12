@@ -11,7 +11,10 @@ namespace CornerCalendar.Core.Helpers;
 /// <param name="Bounds">时钟可点击区域。</param>
 /// <param name="MonitorBounds">该任务栏所在显示器的完整区域。</param>
 /// <param name="MonitorHandle">该任务栏所在显示器的句柄。</param>
-public readonly record struct TaskbarClockTarget(ScreenRect Bounds, ScreenRect MonitorBounds, nint MonitorHandle);
+public readonly record struct TaskbarClockTarget(ScreenRect Bounds, ScreenRect MonitorBounds, nint MonitorHandle)
+{
+    public nint TaskbarWindow { get; init; }
+}
 
 /// <summary>
 /// 定位各显示器任务栏上的系统时钟区域（物理像素）。
@@ -175,6 +178,20 @@ public static class TaskbarClockHelper
         => MonitorFromPoint(new NativePoint { X = x, Y = y }, MonitorDefaultToNearest);
 
     /// <summary>
+    /// 确认点击位置实际属于目标任务栏，避免拦截遮挡任务栏的全屏视频或其他窗口。
+    /// </summary>
+    internal static bool IsTaskbarExposedAt(TaskbarClockTarget target, int x, int y)
+    {
+        if (target.TaskbarWindow == IntPtr.Zero)
+            return false;
+
+        using PerMonitorDpiScope scope = PerMonitorDpiScope.Enter();
+        IntPtr window = WindowFromPoint(new NativePoint { X = x, Y = y });
+
+        return window != IntPtr.Zero && GetAncestor(window, 2) == target.TaskbarWindow;
+    }
+
+    /// <summary>
     /// 时钟的可访问名称：Win11 形如「时钟 11:14 / 2026/12/10」，Win10 形如「11:14:53」。
     /// 用于在同 ClassName 的托盘按钮中区分时钟与其它图标。
     /// </summary>
@@ -219,7 +236,7 @@ public static class TaskbarClockHelper
                 continue;
             }
 
-            targets.Add(new TaskbarClockTarget(clock, area, monitor));
+            targets.Add(new TaskbarClockTarget(clock, area, monitor) { TaskbarWindow = taskbar });
         }
 
         return [.. targets];
@@ -480,6 +497,12 @@ public static class TaskbarClockHelper
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(NativePoint point);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr window, uint flags);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);

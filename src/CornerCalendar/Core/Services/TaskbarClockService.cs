@@ -306,7 +306,6 @@ public sealed class TaskbarClockService : IDisposable
                             ErrorLog.Write("注入任务栏时钟", new InvalidOperationException(error));
                         }
                     }
-
                 }
             }
             finally

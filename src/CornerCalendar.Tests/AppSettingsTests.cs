@@ -1,3 +1,4 @@
+using CornerCalendar.Core.Models;
 using CornerCalendar.Core.Services;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,15 +15,17 @@ public class AppSettingsTests
     };
 
     [Fact]
-    public void 旧配置和恢复默认均启用原有动画时长()
+    public void 旧配置保留原有动画时长且出厂配置使用当前快照()
     {
         AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonOptions)!;
-        foreach (AppSettings settings in new[] { legacy, AppSettings.CreateDefaults() })
-        {
-            Assert.True(settings.PopupAnimationEnabled);
-            Assert.Equal(200, settings.PopupOpenAnimationMilliseconds);
-            Assert.Equal(150, settings.PopupCloseAnimationMilliseconds);
-        }
+        Assert.True(legacy.PopupAnimationEnabled);
+        Assert.Equal(200, legacy.PopupOpenAnimationMilliseconds);
+        Assert.Equal(150, legacy.PopupCloseAnimationMilliseconds);
+        AppSettings defaults = AppSettings.CreateDefaults();
+
+        Assert.True(defaults.PopupAnimationEnabled);
+        Assert.Equal(600, defaults.PopupOpenAnimationMilliseconds);
+        Assert.Equal(600, defaults.PopupCloseAnimationMilliseconds);
     }
 
     [Fact]
@@ -54,6 +57,14 @@ public class AppSettingsTests
         Assert.True(settings.SenScheduleEnabled);   // 属性初始化器为 false，只有内置 default-settings.json 能提供 true
         Assert.Equal(0, settings.HistoryMaxItems);
         Assert.Empty(settings.SenSchedules);        // 迭代不内置，首次启动从 SenOnlineUrl 下载
+        Assert.Empty(settings.TaskbarClockMonitorModes);
+        Assert.Equal(WeatherProviderKind.OpenMeteo, settings.WeatherProvider);
+        Assert.Equal("https://api.open-meteo.com/v1/forecast", settings.WeatherApiUrl);
+        Assert.Equal(string.Empty, settings.QWeatherApiHost);
+        Assert.Equal(string.Empty, settings.QWeatherDeveloperId);
+        Assert.Equal(string.Empty, settings.QWeatherProjectId);
+        Assert.Equal(string.Empty, settings.QWeatherKeyId);
+        Assert.Equal(string.Empty, settings.QWeatherPrivateKey);
     }
 
     [Fact]

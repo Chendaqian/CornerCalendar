@@ -1232,7 +1232,6 @@ namespace
 		Log(L"UNLOADED");
 		FreeLibraryAndExitThread(g_module, 0);
 	}
-
 }
 
 extern "C" __declspec(dllexport) void RequestClockTapUninstall()

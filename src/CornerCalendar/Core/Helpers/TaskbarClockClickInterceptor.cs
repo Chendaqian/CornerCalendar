@@ -31,7 +31,7 @@ public sealed class TaskbarClockClickEventArgs : EventArgs
 /// <remarks>
 /// 命中时钟区域时吞掉这次点击，系统日历面板因此不会弹出，改为由应用处理；
 /// 其余鼠标事件原样放行，右键菜单和通知中心行为保持不变。
-/// 只做坐标判断：不注入 explorer、不创建任何覆盖窗口。
+/// 检查坐标和实际命中窗口：不注入 explorer、不创建任何覆盖窗口。
 /// 回调运行在安装钩子的 UI 线程上，因此事件必须异步派发，避免阻塞系统钩子。
 /// </remarks>
 public sealed class TaskbarClockClickInterceptor : IDisposable
@@ -151,6 +151,9 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
             return false;
 
         if (DisplayMonitorHelper.IsClockHidden(target.MonitorHandle))
+            return false;
+
+        if (!TaskbarClockHelper.IsTaskbarExposedAt(target, data.Point.X, data.Point.Y))
             return false;
 
         _swallowNextUp = true;

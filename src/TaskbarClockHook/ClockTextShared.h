@@ -11,8 +11,8 @@
 #define CLOCKTAP_MAX_MONITORS 64
 struct ClockMonitorFormat
 {
-    WCHAR deviceName[32];
-    LONG mode; // 0 = 系统，1 = 自定义，2 = 隐藏。
+	WCHAR deviceName[32];
+	LONG mode; // 0 = 系统，1 = 自定义，2 = 隐藏。
 };
 
 #pragma pack(push, 4)

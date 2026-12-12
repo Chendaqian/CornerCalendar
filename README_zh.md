@@ -10,7 +10,7 @@
 [![GitHub Downloads](https://img.shields.io/github/downloads/Chendaqian/CornerCalendar/total?style=flat)](https://github.com/Chendaqian/CornerCalendar/releases/latest)
 [![GitHub Last Commit](https://img.shields.io/github/last-commit/Chendaqian/CornerCalendar?style=flat)](https://github.com/Chendaqian/CornerCalendar/commits/master)
 
-**[English](README.md) | 简体中文 | [WIKI](https://github.com/Chendaqian/CornerCalendar/wiki)**
+**[English](README.md) | 简体中文 | [使用手册](wiki/wiki.md)**
 
 <div align="center">
   
@@ -32,7 +32,7 @@ CornerCalendar 是一款 Windows 日历小工具，用紧凑的月历面板替�
 - 支持托盘右键菜单、开机自启动、浅色/深色/跟随系统主题、字号设置、设置/关于/更新页面。
 - 任务栏时间默认在全部显示器使用自定义格式；也可在“设置 → 常规”逐屏选择自定义、系统时间或隐藏。支持空格、换行、星期和农历。系统时间格式与秒数由 Windows 控制，退出后恢复原生时钟。
 - 不创建任务栏覆盖窗口，也不修改系统文件。Windows 11 首次启用按屏设置时需要联网获取微软公开符号，之后可离线使用；Windows 更新后可能需要重新获取。
-- 点击接管默认关闭：开启后左键点击时钟会打开本应用日历，Windows 11 不再由时钟左键弹出系统日历/通知中心面板（仍可用 `Win+N` 或通知铃铛打开）。
+- 点击接管默认开启：开启后左键点击时钟会打开本应用日历，Windows 11 不再由时钟左键弹出系统日历/通知中心面板（仍可用 `Win+N` 或通知铃铛打开）。
 
 ## 运行要求
 
@@ -96,7 +96,7 @@ CornerCalendar 将设置、日历缓存、天气缓存和错误日志保存到 `
 
 ## 设置说明
 
-“设置 → 常规”支持开启或关闭主窗口开合动画，并分别输入打开和收起时长（0～2000 毫秒）。默认打开 200 毫秒、收起 150 毫秒，0 表示直接完成。动画同时遵循 Windows 的动画效果设置。
+“设置 → 常规”支持开启或关闭主窗口开合动画，并分别输入打开和收起时长（0～2000 毫秒）。默认打开和收起均为 600 毫秒，0 表示直接完成。动画同时遵循 Windows 的动画效果设置。
 
 设置窗口可以配置主题、字号、开机自启动、用户 ICS 订阅、ICS 刷新频率、天气数据源、天气位置、天气服务地址、天气刷新频率、显示选项和托盘跑者。天气数据源可选 Open-Meteo 或和风天气；选择和风天气时需填写 API Host、开发者 ID、项目 ID、凭据 ID 和 PEM 私钥。天气刷新频率默认 120 分钟，也可以设置为 30、60 或 240 分钟。
 

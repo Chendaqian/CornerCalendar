@@ -51,6 +51,7 @@ internal static class DisplayMonitorHelper
         public int Left, Top, Right, Bottom;
         public int WorkLeft, WorkTop, WorkRight, WorkBottom;
         public uint Flags;
+
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string DeviceName;
     }
@@ -59,13 +60,18 @@ internal static class DisplayMonitorHelper
     private struct DisplayDevice
     {
         public int Size;
+
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string DeviceName;
+
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string DeviceString;
+
         public int Flags;
+
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string DeviceId;
+
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
         public string DeviceKey;
     }

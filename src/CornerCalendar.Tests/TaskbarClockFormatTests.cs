@@ -30,7 +30,7 @@ public class TaskbarClockFormatTests
     [Fact]
     public void SettingsRoundTripPreservesTheFormat()
     {
-        Assert.Equal(TaskbarClockTextComposer.DefaultFormat, AppSettings.CreateDefaults().TaskbarClockFormat);
+        Assert.Equal(@"mm-dd  HH:ff:ss\n MD   ddd ", AppSettings.CreateDefaults().TaskbarClockFormat);
         AppSettings settings = new() { TaskbarClockFormat = "  HH:ff:ss  \r\n MD " };
         string json = System.Text.Json.JsonSerializer.Serialize(settings);
         AppSettings restored = Assert.IsType<AppSettings>(System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json));

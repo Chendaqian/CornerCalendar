@@ -97,12 +97,11 @@ public class AppSettingsTaskbarClockTests
     };
 
     [Fact]
-    public void 新建设置默认不接管任务栏时钟点击()
+    public void 出厂设置默认接管任务栏时钟点击()
     {
         AppSettings settings = AppSettings.CreateDefaults();
 
-        // Windows 11 时钟左键是通知中心/日历入口，默认不能吞掉它，需要用户显式开启。
-        Assert.False(settings.TaskbarClockTakeover);
+        Assert.True(settings.TaskbarClockTakeover);
     }
 
     [Fact]

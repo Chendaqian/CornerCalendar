@@ -10,7 +10,7 @@
 [![GitHub Downloads](https://img.shields.io/github/downloads/Chendaqian/CornerCalendar/total?style=flat)](https://github.com/Chendaqian/CornerCalendar/releases/latest)
 [![GitHub Last Commit](https://img.shields.io/github/last-commit/Chendaqian/CornerCalendar?style=flat)](https://github.com/Chendaqian/CornerCalendar/commits/master)
 
-**English | [简体中文](README_zh.md) | [WIKI](https://github.com/Chendaqian/CornerCalendar/wiki)**
+**English | [简体中文](README_zh.md) | [User guide](wiki/wiki.md)**
 
 <div align="center">
   
@@ -95,7 +95,7 @@ Weather automatic location uses a public IP geolocation service. Manually config
 
 ## Configuration
 
-Settings → General provides a main window animation switch and separate opening and closing durations from 0 to 2000 milliseconds. Defaults are 200 ms for opening and 150 ms for closing. A value of 0 completes the transition immediately. Animations also follow the Windows animation effects setting.
+Settings → General provides a main window animation switch and separate opening and closing durations from 0 to 2000 milliseconds. Opening and closing both default to 600 ms. A value of 0 completes the transition immediately. Animations also follow the Windows animation effects setting.
 
 The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
 

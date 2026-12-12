@@ -2,8 +2,8 @@
   "ThemeMode": "Light",
   "FontSizeOffset": 2,
   "PopupAnimationEnabled": true,
-  "PopupOpenAnimationMilliseconds": 200,
-  "PopupCloseAnimationMilliseconds": 150,
+  "PopupOpenAnimationMilliseconds": 600,
+  "PopupCloseAnimationMilliseconds": 600,
   "AutoStartup": false,
   "IcsUrls": [],
   "IcsAliases": [],
@@ -17,18 +17,18 @@
   "UpcomingDays": 7,
   "WeekStartDay": "Monday",
   "ShowWeekNumbers": true,
-  "TaskbarClockTakeover": false,
+  "TaskbarClockTakeover": true,
   "TaskbarClockReplaceText": true,
   "TaskbarClockMonitorModes": {},
-  "TaskbarClockDisplayMode": 0,
-  "TaskbarClockFormat": "yyyy-mm-dd HH:ff\\nnn MD ddd",
+  "TaskbarClockDisplayMode": "AllCustom",
+  "TaskbarClockFormat": "mm-dd  HH:ff:ss\\n MD   ddd ",
   "TaskbarClockFontSize": 12,
   "RunnerName": "icosahedron-frames",
   "ShowRunnerInTray": true,
   "WeatherLocations": [
-    "\u5317\u4EAC",
-    "\u5927\u8FDE",
-    "\u6210\u90FD"
+    "北京",
+    "大连",
+    "成都"
   ],
   "WeatherProvider": "OpenMeteo",
   "WeatherApiUrl": "https://api.open-meteo.com/v1/forecast",
@@ -40,9 +40,9 @@
   "WeatherRefreshMinutes": 120,
   "ShowHistoryToday": true,
   "HistoryCategories": [
-    "\u4E8B\u4EF6",
-    "\u51FA\u751F",
-    "\u901D\u4E16"
+    "事件",
+    "出生",
+    "逝世"
   ],
   "HistoryMaxItems": 0,
   "HistoryMinYear": 1900
