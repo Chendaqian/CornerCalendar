@@ -7,6 +7,7 @@
     脚本先构建版本探针程序集，从 CornerCalendar.dll 的 AssemblyName.Version
     读取版本，校验 CHANGELOG.md 中存在对应版本的日期与正文，然后提交工作区改动、
     推送当前分支、创建 v{版本} 注释 tag 并推送到 GitHub。
+    同名 tag 已存在时，删除本地与远程 tag 后按当前提交重新创建。
 
     tag 推送后由 .github/workflows/release.yml 自动执行：构建两个 Windows 制品、
     上传 zip，并使用 CHANGELOG.md 对应版本章节创建 Release 说明。
@@ -79,7 +80,8 @@ function Invoke-Gh {
 
 function Get-ReleaseRun {
     param(
-        [Parameter(Mandatory)] [string]$Tag
+        [Parameter(Mandatory)] [string]$Tag,
+        [long]$AfterRunId = 0
     )
 
     $json = Invoke-Gh -Arguments @(
@@ -90,13 +92,14 @@ function Get-ReleaseRun {
     )
     $runs = ($json -join [Environment]::NewLine) | ConvertFrom-Json
     return @($runs | Where-Object {
-        $_.event -eq 'push' -and $_.headBranch -eq $Tag
+        $_.event -eq 'push' -and $_.headBranch -eq $Tag -and $_.databaseId -gt $AfterRunId
     } | Select-Object -First 1)
 }
 
 function Wait-ForRelease {
     param(
         [Parameter(Mandatory)] [string]$Tag,
+        [long]$AfterRunId = 0,
         [int]$TimeoutMinutes = 20
     )
 
@@ -108,7 +111,7 @@ function Wait-ForRelease {
     $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
     $run = $null
     while ([DateTime]::UtcNow -lt $deadline -and $null -eq $run) {
-        $run = @(Get-ReleaseRun -Tag $Tag) | Select-Object -First 1
+        $run = @(Get-ReleaseRun -Tag $Tag -AfterRunId $AfterRunId) | Select-Object -First 1
         if ($null -eq $run) {
             Start-Sleep -Seconds 5
         }
@@ -211,13 +214,13 @@ try {
         ForEach-Object { $_.ToString().Trim() } |
         Where-Object { $_ -eq $tag }
     if ($localTag.Count -gt 0) {
-        throw "本地 tag 已存在：$tag。不会覆盖已有 Release。"
+        Write-Host "==> 本地 tag 已存在，将删除后重新创建：$tag"
     }
 
     $remoteTag = @(Invoke-Git -Arguments @('-C', $repoRoot, 'ls-remote', '--tags', $Remote, "refs/tags/$tag")) |
         Where-Object { $_.ToString().Trim() }
     if ($remoteTag.Count -gt 0) {
-        throw "远程 tag 已存在：$Remote/$tag。不会覆盖已有 Release。"
+        Write-Host "==> 远程 tag 已存在，将删除后重新推送：$Remote/$tag"
     }
 
     $status = @(Invoke-Git -Arguments @('-C', $repoRoot, 'status', '--porcelain'))
@@ -232,9 +235,17 @@ try {
         Write-Host '==> 工作区没有未提交改动，将直接推送当前分支。'
     }
 
-    if (-not $PSCmdlet.ShouldProcess("$Remote/$branch 和 $Remote/$tag", '提交、推送代码并创建 Release tag')) {
-        Write-Host 'WhatIf：不会提交、推送代码或创建 tag。'
+    if (-not $PSCmdlet.ShouldProcess("$Remote/$branch 和 $Remote/$tag", '提交、推送代码并创建 Release tag，同名 tag 将删除重建')) {
+        Write-Host 'WhatIf：不会提交、推送代码或删除、创建 tag。'
         return
+    }
+
+    $previousRunId = 0L
+    if ($WaitForRelease) {
+        $previousRun = @(Get-ReleaseRun -Tag $tag) | Select-Object -First 1
+        if ($null -ne $previousRun) {
+            $previousRunId = [long]$previousRun.databaseId
+        }
     }
 
     if ($status.Count -gt 0) {
@@ -243,6 +254,12 @@ try {
     }
     Invoke-Git -Arguments @('-C', $repoRoot, 'push', $Remote, $branch) | Out-Null
 
+    if ($remoteTag.Count -gt 0) {
+        Invoke-Git -Arguments @('-C', $repoRoot, 'push', $Remote, '--delete', $tag) | Out-Null
+    }
+    if ($localTag.Count -gt 0) {
+        Invoke-Git -Arguments @('-C', $repoRoot, 'tag', '-d', $tag) | Out-Null
+    }
     Invoke-Git -Arguments @('-C', $repoRoot, 'tag', '-a', $tag, '-m', $tag) | Out-Null
     try {
         Invoke-Git -Arguments @('-C', $repoRoot, 'push', $Remote, $tag) | Out-Null
@@ -257,7 +274,7 @@ try {
     Write-Host "发布 tag 已推送：$tag"
     Write-Host 'GitHub Actions 将自动构建两个制品并创建 Release。'
     if ($WaitForRelease) {
-        Wait-ForRelease -Tag $tag
+        Wait-ForRelease -Tag $tag -AfterRunId $previousRunId
     }
 }
 finally {

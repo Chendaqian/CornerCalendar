@@ -80,6 +80,8 @@ Release procedure:
 2. Add the matching version to `CHANGELOG.md` using a heading such as `## 1.4.0 - 2026-12-12` and a nonempty change list.
 3. Run `pwsh scripts/Publish-Release.ps1` to build the current assembly, commit and push the current branch, create the matching `v<Version>` tag, and push it to GitHub.
 
+If the tag already exists, the script deletes the local and remote tag after pushing the branch, then recreates it at the current commit and pushes it to trigger publishing again. `-WhatIf` previews without deleting tags; `-WaitForRelease` waits for the newly triggered run.
+
 The workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml) validates the tag, builds both packages, uploads them, and creates a GitHub Release named `v<Version>` with the complete matching section from CHANGELOG.md. Both the local script and CI stop if the file or version section is missing, the version is duplicated, the date is invalid, or the body is empty. Use `-WhatIf` to preview the version, release notes, pending changes, and tag without committing or pushing. Add `-WaitForRelease` to wait for and verify the Release after the tag is pushed (run `gh auth login` first).
 
 ## Data And Privacy

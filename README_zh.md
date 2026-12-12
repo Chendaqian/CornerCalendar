@@ -81,6 +81,8 @@ pwsh scripts\Publish-Artifacts.ps1
 2. 在根目录 `CHANGELOG.md` 填写对应版本的日志，标题格式为 `## 1.4.0 - 2026-12-12`，正文记录本版本的变更。
 3. 执行 `pwsh scripts/Publish-Release.ps1`，脚本会构建程序集、读取当前程序集版本，提交并推送当前分支，创建匹配的 `v<Version>` tag 并推送到 GitHub。
 
+同名 tag 已存在时，脚本会在推送分支成功后删除本地及远程 tag，再按当前提交重新创建并推送，重新触发发布。`-WhatIf` 只预览，不删除 tag；`-WaitForRelease` 等待本次重新触发的任务。
+
 [`.github/workflows/release.yml`](.github/workflows/release.yml) 会校验 tag、构建两个制品、上传文件，并创建标题为 `v<Version>` 的 GitHub Release。Release 说明取自 CHANGELOG.md 的对应版本完整章节；文件或章节缺失、章节重复、日期无效或正文为空时，本地脚本与工作流均中止发布。可先使用 `-WhatIf` 预览版本、日志正文、待提交改动和 tag，不会执行提交或推送；增加 `-WaitForRelease` 可等待并校验 Release 创建完成（需要先执行 `gh auth login`）。
 
 ## 数据与隐私
