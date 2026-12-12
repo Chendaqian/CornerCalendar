@@ -10,6 +10,7 @@
   "IcsRefreshMinutes": 120,
   "SenScheduleFeatureVisible": false,
   "SenScheduleEnabled": true,
+  "ShowSenSchedule": true,
   "SenSchedules": [],
   "ShowSenPhaseCircles": false,
   "SenOnlineUrl": "https://raw.giteeusercontent.com/LuckBUBU/CornerCalendar/raw/master",

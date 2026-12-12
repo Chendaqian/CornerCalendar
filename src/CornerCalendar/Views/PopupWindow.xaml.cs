@@ -469,13 +469,18 @@ public partial class PopupWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
         SenScheduleButton.Opacity = 1.0;
-        SenScheduleButton.Background = (Brush)FindResource("SelectedBrush");
-        SenScheduleButtonText.SetResourceReference(TextBlock.ForegroundProperty, "TodayAccentBrush");
-        SenScheduleButton.ToolTip = "关闭森日程";
+        if (_settings.ShowSenSchedule)
+            SenScheduleButton.SetResourceReference(BackgroundProperty, "SelectedBrush");
+        else
+            SenScheduleButton.ClearValue(BackgroundProperty);
+        SenScheduleButtonText.SetResourceReference(TextBlock.ForegroundProperty,
+            _settings.ShowSenSchedule ? "TodayAccentBrush" : "TextSecondaryBrush");
+        SenScheduleButton.ToolTip = _settings.ShowSenSchedule ? "隐藏森日程" : "显示森日程";
     }
 
     public void RefreshSettings()
     {
+        CloseDetailWindow();
         ApplySettings();
         _ = _calendarViewModel.ReloadSettingsAsync();
     }
@@ -734,7 +739,8 @@ public partial class PopupWindow : Window
         SenScheduleButton.IsEnabled = false;
         try
         {
-            await _calendarViewModel.SetSenScheduleEnabledAsync(!_settings.SenScheduleEnabled);
+            CloseDetailWindow();
+            await _calendarViewModel.SetSenScheduleVisibleAsync(!_settings.ShowSenSchedule);
             UpdateSenScheduleButton();
             UpdateNoEventsVisibility();
         }

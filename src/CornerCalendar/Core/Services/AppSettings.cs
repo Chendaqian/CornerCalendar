@@ -53,8 +53,11 @@ public class AppSettings
     // 森日程功能是否在界面中显示，默认隐藏；仅由设置窗口标题五连击切换
     public bool SenScheduleFeatureVisible { get; set; } = false;
 
-    // 森日程显示开关，默认关闭
+    // 森日程功能总开关，默认关闭
     public bool SenScheduleEnabled { get; set; } = false;
+
+    // 主窗口森日程展示，与功能总开关独立保存
+    public bool ShowSenSchedule { get; set; } = true;
 
     // 森日程迭代（在线清单拉取合并结果与本地历史数据）
     public List<SenScheduleIteration> SenSchedules { get; set; } = new();

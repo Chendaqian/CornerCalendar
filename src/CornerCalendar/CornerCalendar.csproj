@@ -66,6 +66,8 @@
   <ItemGroup>
     <!-- 托盘图标和历史资料均使用程序目录中的文件；EXE 文件图标由 ApplicationIcon 单独引用 -->
     <Resource Include="Resources\icon.ico" />
+    <Resource Include="Resources\AiDisclosure\*.png" />
+    <Resource Include="Resources\Licenses\*.png" />
     <!-- 和风天气官方图标字体：代码 MIT，图标 CC BY 4.0（见 Resources\Fonts\qweather-icons-LICENSE.txt） -->
     <Resource Include="Resources\Fonts\qweather-icons.ttf" />
     <EmbeddedResource Include="Resources\Fonts\qweather-icons.json"

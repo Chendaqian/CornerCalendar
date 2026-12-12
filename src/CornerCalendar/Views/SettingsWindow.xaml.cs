@@ -86,6 +86,7 @@ public partial class SettingsWindow : Window
     private const string GitHubReleasesUrl = "https://github.com/Chendaqian/CornerCalendar/releases/latest";
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private readonly AppSettings _settings;
+    private bool? _resetShowSenSchedule;
     private readonly List<ClockMonitorOption> _clockMonitors = new(4);
     private Dictionary<string, TaskbarClockMonitorMode> _clockMonitorFormats = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _clockPreviewTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -631,6 +632,24 @@ public partial class SettingsWindow : Window
     private void OnQWeatherJwtLinkClick(object sender, RoutedEventArgs e)
     {
         OpenExternalUrl("https://jwt.qweather.com/");
+        e.Handled = true;
+    }
+
+    private void OnAiDisclosureLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://digital-strategy.ec.europa.eu/en/policies/eu-icons-labelling-ai-generated-content");
+        e.Handled = true;
+    }
+
+    private void OnMitLicenseLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://github.com/Chendaqian/CornerCalendar/blob/master/LICENSE.txt");
+        e.Handled = true;
+    }
+
+    private void OnCcByLicenseLinkClick(object sender, RoutedEventArgs e)
+    {
+        OpenExternalUrl("https://creativecommons.org/licenses/by/4.0/deed.zh-hans");
         e.Handled = true;
     }
 
@@ -1622,6 +1641,11 @@ public partial class SettingsWindow : Window
         _settings.IcsAliases = _icsUrls.Select(u => u.Alias ?? "").ToList();
         _settings.IcsRefreshMinutes = IcsRefreshValues[IcsRefreshCombo.SelectedIndex];
         _settings.SenScheduleEnabled = SenScheduleEnabledCheckBox.IsChecked == true;
+        if (_resetShowSenSchedule.HasValue)
+        {
+            _settings.ShowSenSchedule = _resetShowSenSchedule.Value;
+            _resetShowSenSchedule = null;
+        }
         _settings.ShowSenPhaseCircles = SenPhaseCircleCheckBox.IsChecked == true;
         _settings.SenOnlineUrl = SenOnlineUrlTextBox.Text.Trim();
         _settings.SenSchedules = _senSchedules.ToList();
@@ -1730,6 +1754,7 @@ public partial class SettingsWindow : Window
         SetIcsUrlItems(defaults.IcsUrls, defaults.IcsAliases);
         IcsRefreshCombo.SelectedIndex = Array.IndexOf(IcsRefreshValues, defaults.IcsRefreshMinutes);
         SenScheduleEnabledCheckBox.IsChecked = defaults.SenScheduleEnabled;
+        _resetShowSenSchedule = defaults.ShowSenSchedule;
         SenPhaseCircleCheckBox.IsChecked = defaults.ShowSenPhaseCircles;
         SenOnlineUrlTextBox.Text = defaults.SenOnlineUrl;
         _senSchedules.Clear();

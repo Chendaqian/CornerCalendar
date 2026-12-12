@@ -12,4 +12,10 @@ public record CalendarEvent(
     string Color,
     string? Location = null,
     string? Description = null
-);
+)
+{
+    /// <summary>
+    /// 是否在月历日期底部显示事件标记。
+    /// </summary>
+    public bool ShowDayIndicator { get; init; } = true;
+}

@@ -8,6 +8,35 @@ namespace CornerCalendar.Tests;
 
 public class AppSettingsTests
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void 森日程总开关与展示状态独立保存(bool enabled, bool visible)
+    {
+        AppSettings settings = new()
+        {
+            SenScheduleEnabled = enabled,
+            ShowSenSchedule = visible
+        };
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        AppSettings restored = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)!;
+
+        Assert.Equal(enabled, restored.SenScheduleEnabled);
+        Assert.Equal(visible, restored.ShowSenSchedule);
+    }
+
+    [Fact]
+    public void 旧配置和恢复默认均默认展示森日程但不改总开关()
+    {
+        AppSettings legacy = JsonSerializer.Deserialize<AppSettings>(
+            "{\"SenScheduleEnabled\":false}", JsonOptions)!;
+
+        Assert.True(legacy.ShowSenSchedule);
+        Assert.False(legacy.SenScheduleEnabled);
+        Assert.True(AppSettings.CreateDefaults().ShowSenSchedule);
+    }
     // 与 AppSettings 内部序列化配置一致（枚举序列化为字符串）
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

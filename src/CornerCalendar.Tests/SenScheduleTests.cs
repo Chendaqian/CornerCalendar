@@ -186,6 +186,11 @@ public class SenScheduleTests
             Assert.NotEmpty(viewModel.CalendarDays
                 .Where(day => day.Date.Date == new DateTime(2026, 8, 25))
                 .SelectMany(day => day.SenEvents ?? Array.Empty<SenScheduleOccurrence>()));
+            CalendarDay senDay = Assert.Single(viewModel.CalendarDays,
+                day => day.Date.Date == new DateTime(2026, 8, 25));
+            Assert.NotEmpty(senDay.Events);
+            Assert.All(senDay.Events, calendarEvent => Assert.False(calendarEvent.ShowDayIndicator));
+            Assert.NotEmpty(viewModel.UpcomingEvents);
         }
         finally
         {
@@ -230,6 +235,7 @@ public class SenScheduleTests
     {
         AppSettings settings = AppSettings.Current;
         bool previousEnabled = settings.SenScheduleEnabled;
+        bool previousVisible = settings.ShowSenSchedule;
         List<SenScheduleIteration> previousSchedules = settings.SenSchedules;
         SenScheduleIteration iteration = SenScheduleParser.Parse("测试迭代", SampleMarkdown);
         SenScheduleFeatureGate.Unlock();
@@ -237,18 +243,22 @@ public class SenScheduleTests
         {
             settings.SenSchedules = new List<SenScheduleIteration> { iteration };
             settings.SenScheduleEnabled = true;
+            settings.ShowSenSchedule = true;
             using CalendarViewModel viewModel = new(
                 new EmptyCalendarService(),
                 new SenScheduleService(settings.SenSchedules));
             viewModel.NavigateToDate(new DateTime(2026, 8, 25));
             await viewModel.RefreshDataAsync();
 
-            settings.SenScheduleEnabled = false;
+            settings.ShowSenSchedule = false;
             await viewModel.RefreshDataAsync();
+            Assert.True(settings.SenScheduleEnabled);
+            Assert.Empty(viewModel.UpcomingEvents);
             Assert.Empty(viewModel.CalendarDays
                 .SelectMany(day => day.SenEvents ?? Array.Empty<SenScheduleOccurrence>()));
 
             settings.SenScheduleEnabled = true;
+            settings.ShowSenSchedule = true;
             await viewModel.RefreshDataAsync();
             Assert.NotEmpty(viewModel.CalendarDays
                 .Where(day => day.Date.Date == new DateTime(2026, 8, 25))
@@ -257,6 +267,7 @@ public class SenScheduleTests
         finally
         {
             settings.SenScheduleEnabled = previousEnabled;
+            settings.ShowSenSchedule = previousVisible;
             settings.SenSchedules = previousSchedules;
         }
     }

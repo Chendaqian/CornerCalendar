@@ -395,9 +395,9 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public async Task SetSenScheduleEnabledAsync(bool enabled)
+    public async Task SetSenScheduleVisibleAsync(bool visible)
     {
-        AppSettings.Current.SenScheduleEnabled = enabled;
+        AppSettings.Current.ShowSenSchedule = visible;
         AppSettings.Current.Save();
         await RefreshDataAsync();
     }
@@ -529,7 +529,9 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
 
     private List<SenScheduleOccurrence> GetSenOccurrences(DateTime start, DateTime end)
     {
-        if (!SenScheduleFeatureGate.IsUnlocked || !AppSettings.Current.SenScheduleEnabled)
+        if (!SenScheduleFeatureGate.IsUnlocked
+            || !AppSettings.Current.SenScheduleEnabled
+            || !AppSettings.Current.ShowSenSchedule)
             return new List<SenScheduleOccurrence>();
 
         return _senScheduleService.GetOccurrences(start, end);
@@ -558,7 +560,10 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
             IsAllDay: true,
             CalendarName: $"森日程 · {occurrence.IterationName}",
             Color: GetSenColorHex(badgeColorKey ?? occurrence.CircleColorKey),
-            Description: description);
+            Description: description)
+        {
+            ShowDayIndicator = false
+        };
     }
 
     private static string GetSenColorHex(string? colorKey)

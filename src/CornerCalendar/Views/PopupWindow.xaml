@@ -301,7 +301,7 @@
                                 BorderThickness="0"
                                 Cursor="Hand"
                                 Click="OnSenScheduleClick"
-                                ToolTip="开启森日程"
+                                ToolTip="隐藏森日程"
                                 Margin="4,0,0,0">
                             <TextBlock x:Name="SenScheduleButtonText"
                                        Text="森"

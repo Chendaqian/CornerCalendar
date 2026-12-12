@@ -105,12 +105,13 @@ public partial class DayCell : UserControl
         cell.ToolTip = string.Join(Environment.NewLine, tooltipLines);
 
         // 事件指示 - 最多两条胶囊，颜色对应事件本身；同一数据源的多个事件也分别显示。
-        if (day.HasEvents && day.Events.Count > 0)
+        List<string> eventColors = day.Events
+            .Where(e => e.ShowDayIndicator)
+            .Take(2)
+            .Select(e => e.Color)
+            .ToList();
+        if (eventColors.Count > 0)
         {
-            List<string> eventColors = day.Events
-                .Take(2)
-                .Select(e => e.Color)
-                .ToList();
 
             cell.EventDots.Visibility = Visibility.Visible;
             System.Windows.Shapes.Shape[] dots = new[] { cell.Dot1, cell.Dot2 };

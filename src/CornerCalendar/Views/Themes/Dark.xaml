@@ -1,6 +1,10 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <BitmapImage x:Key="AiGeneratedIconSource" UriSource="/CornerCalendar;component/Resources/AiDisclosure/eu-ai-generated-white.png" DecodePixelWidth="660" />
+
+    <BitmapImage x:Key="MitLicenseIconSource" UriSource="/CornerCalendar;component/Resources/Licenses/mit-white.png" />
+
     <!-- 背景色 -->
     <Color x:Key="BackgroundColor">#FF2D2D2D</Color>
     <Color x:Key="CardBackgroundColor">#FF383838</Color>

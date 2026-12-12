@@ -102,16 +102,21 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="设置"
-                           x:Name="SettingsTitleText"
-                           FontSize="{DynamicResource FontSizeWindowTitle}" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           VerticalAlignment="Center"
-                           MouseLeftButtonDown="OnSettingsTitleMouseLeftButtonDown" />
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Style="{StaticResource ActionIconStyle}"
+                          Data="{StaticResource SettingsIconGeometry}"
+                          Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="设置"
+                               x:Name="SettingsTitleText"
+                               FontSize="{DynamicResource FontSizeWindowTitle}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               MouseLeftButtonDown="OnSettingsTitleMouseLeftButtonDown" />
+                </StackPanel>
 
                 <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1" x:Name="CloseButton"
                         Width="32" Height="32"
-                         BorderThickness="0"
+                        BorderThickness="0"
                         Cursor="Hand" Click="OnCloseClick">
                     <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource CloseIconGeometry}" />
                 </Button>
@@ -552,7 +557,7 @@
                         <TextBlock Text="森日程"
                                    FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="开启后，主窗口会显示“森”按钮，并在日历中展示森日程信息；关闭后下方设置不可用。"
+                        <TextBlock Text="开启后，主窗口会显示“森”按钮，可独立显示或隐藏森日程并记住选择，不影响此处的总开关；关闭总开关后，下方设置不可用。"
                                    FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
@@ -1107,47 +1112,9 @@
                         <TextBlock Text="关于"
                                    FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
-                        <TextBlock x:Name="AboutVersionText"
-                                   FontSize="{DynamicResource FontSizeBody}"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,0,0,8" />
-                        <TextBlock Text="作者：Chendaqian"
-                                   FontSize="{DynamicResource FontSizeBody}"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   Margin="0,0,0,24" />
-                        <TextBlock Text="开源库"
-                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <TextBlock Text="CommunityToolkit.Mvvm 8.3.0&#10;Hardcodet.NotifyIcon.Wpf 2.0.1&#10;Ical.Net 4.3.1&#10;lunar-csharp 1.6.8&#10;YamlDotNet 18.1.0"
-                                   FontSize="{DynamicResource FontSizeBody}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,24" />
-                        <TextBlock Text="天气图标"
-                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <TextBlock FontSize="{DynamicResource FontSizeBody}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,24">
-                            <Run Text="和风天气图标 © QWeather，CC BY 4.0 · "
-                                 Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <Hyperlink Click="OnQWeatherIconsLinkClick" Cursor="Hand">
-                                <Run Text="icons.qweather.com"
-                                     Foreground="{DynamicResource TodayAccentBrush}" />
-                            </Hyperlink>
-                        </TextBlock>
-                        <TextBlock Text="项目地址"
-                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <TextBlock FontSize="{DynamicResource FontSizeBody}">
-                            <Hyperlink Click="OnProjectLinkClick" Cursor="Hand">
-                                <Run Text="github.com/Chendaqian/CornerCalendar"
-                                     Foreground="{DynamicResource TodayAccentBrush}" />
-                            </Hyperlink>
-                        </TextBlock>
                         <TextBlock Text="更新"
                                    FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,24,0,8" />
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
                         <TextBlock Text="检查 GitHub Releases 中的最新版本。"
                                    FontSize="{DynamicResource FontSizeBody}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
@@ -1174,7 +1141,78 @@
                                    FontSize="{DynamicResource FontSizeSecondary}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
-                                   Margin="0,12,0,0" />
+                                   Margin="0,12,0,24" />
+                        <TextBlock Text="项目信息"
+                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock x:Name="AboutVersionText"
+                                   FontSize="{DynamicResource FontSizeBody}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,0,0,8" />
+                        <TextBlock Text="作者：Chendaqian"
+                                   FontSize="{DynamicResource FontSizeBody}"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,0,0,8" />
+                        <TextBlock FontSize="{DynamicResource FontSizeBody}" Margin="0,0,0,24">
+                            <Run Text="项目地址："
+                                 Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <Hyperlink Click="OnProjectLinkClick" Cursor="Hand">
+                                <Run Text="github.com/Chendaqian/CornerCalendar"
+                                     Foreground="{DynamicResource TodayAccentBrush}" />
+                            </Hyperlink>
+                        </TextBlock>
+                        <TextBlock Text="开源库"
+                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="CommunityToolkit.Mvvm 8.3.0&#10;Hardcodet.NotifyIcon.Wpf 2.0.1&#10;Ical.Net 4.3.1&#10;lunar-csharp 1.6.8&#10;YamlDotNet 18.1.0"
+                                   FontSize="{DynamicResource FontSizeBody}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,24" />
+                        <TextBlock Text="天气图标"
+                                   FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock FontSize="{DynamicResource FontSizeBody}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,12">
+                            <Run Text="和风天气图标 © QWeather，CC BY 4.0 · "
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Hyperlink Click="OnQWeatherIconsLinkClick" Cursor="Hand">
+                                <Run Text="icons.qweather.com"
+                                     Foreground="{DynamicResource TodayAccentBrush}" />
+                            </Hyperlink>
+                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Button Click="OnCcByLicenseLinkClick"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Margin="0,0,12,0"
+                                    Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                    ToolTip="查看和风天气图标的 CC BY 4.0 许可（中文版）"
+                                    AutomationProperties.Name="CC BY 4.0 许可（中文版）">
+                                <Image Source="/CornerCalendar;component/Resources/Licenses/cc-by-4.0.png"
+                                       Width="88" Height="31" Stretch="Uniform"
+                                       AutomationProperties.Name="CC BY 4.0" />
+                            </Button>
+                            <Button Click="OnMitLicenseLinkClick"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Margin="0,0,12,0"
+                                    Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                    ToolTip="本项目采用 MIT 许可，点击查看"
+                                    AutomationProperties.Name="查看本项目的 MIT 许可证">
+                                <Image x:Name="MitLicenseIcon"
+                                       Source="{DynamicResource MitLicenseIconSource}"
+                                       Height="28" Stretch="Uniform"
+                                       AutomationProperties.Name="MIT License" />
+                            </Button>
+                            <Button Click="OnAiDisclosureLinkClick"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0"
+                                    Background="Transparent" BorderThickness="0" Padding="0"
+                                    Cursor="Hand" ToolTip="本项目由 AI 生成，点击查看欧盟 AI 内容标识说明"
+                                    AutomationProperties.Name="查看欧盟 AI 内容标识说明">
+                                <Image x:Name="AiGeneratedIcon"
+                                       Source="{DynamicResource AiGeneratedIconSource}"
+                                       Width="220" Height="70" Stretch="Uniform"
+                                       AutomationProperties.Name="完全由 AI 生成" />
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>
