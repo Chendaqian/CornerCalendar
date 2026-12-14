@@ -18,7 +18,7 @@ CornerCalendar 是 Windows 10/11 上的任务栏日历工具。应用常驻系�
 | Win32 / UI Automation / WPF interop | 显示器识别、原生时钟定位、点击接管和弹窗定位 |
 | System.Text.Json | 设置、缓存等 JSON 序列化 |
 | Open-Meteo / 和风天气 / 公网 IP 定位服务 | 天气与城市定位 |
-| BouncyCastle.Cryptography 2.3.0 | 和风天气 JWT 的 Ed25519 签名 |
+| BouncyCastle.Cryptography 2.3.1 | 和风天气 JWT 的 Ed25519 签名 |
 | lunar-csharp 1.6.8 | 黄历宜忌 |
 | YamlDotNet 18.1.0 | SEN 在线排期清单 |
 | RunCat365（Apache-2.0）/ RunnerGallery | 跑者动画参考实现与资源来源 |

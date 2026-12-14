@@ -6,9 +6,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
-using System.Reflection;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -82,11 +79,9 @@ public sealed class HolidayFilterOption : INotifyPropertyChanged
 
 public partial class SettingsWindow : Window
 {
-    private const string GitHubLatestReleaseApi = "https://api.github.com/repos/Chendaqian/CornerCalendar/releases/latest";
-    private const string GitHubReleasesUrl = "https://github.com/Chendaqian/CornerCalendar/releases/latest";
-    private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private readonly AppSettings _settings;
     private bool? _resetShowSenSchedule;
+    private string? _resetSkippedUpdateVersion;
     private readonly List<ClockMonitorOption> _clockMonitors = new(4);
     private Dictionary<string, TaskbarClockMonitorMode> _clockMonitorFormats = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _clockPreviewTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -108,13 +103,6 @@ public partial class SettingsWindow : Window
     private static readonly string[] FontSizeLabels = { "最小", "较小", "标准", "较大", "最大" };
     private static readonly int[] IcsRefreshValues = { 10, 30, 60, 120 };
     private static readonly int[] WeatherRefreshValues = { 30, 60, 120, 240 };
-
-    private static HttpClient CreateUpdateHttpClient()
-    {
-        HttpClient client = new() { Timeout = TimeSpan.FromSeconds(10) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CornerCalendar/1.0");
-        return client;
-    }
 
     private static readonly string[] SubscriptionColors = {
         "#FF6D00", "#0078D4", "#E91E63", "#00897B", "#7B1FA2", "#C62828", "#2E7D32", "#F57F17"
@@ -139,29 +127,14 @@ public partial class SettingsWindow : Window
             : Visibility.Collapsed;
 
         // 底部版本信息：版本号读取自程序集（构建时由 CornerCalendar.csproj 的 <Version> 注入）
-        FooterVersionText.Text = $"v{AppVersion}";
-        AboutVersionText.Text = $"版本：v{AppVersion}";
+        FooterVersionText.Text = $"v{UpdateCheckService.CurrentVersion}";
+        AboutVersionText.Text = $"版本：v{UpdateCheckService.CurrentVersion}";
 
         InitializeRunnerGallery();
         LoadSettings();
         _initialized = true;
         UpdateCategoryVisibility();
         _ = LoadHolidayFiltersAsync();
-    }
-
-    /// <summary>
-    /// 应用版本号（来自 csproj 的 &lt;Version&gt;，构建时写入 InformationalVersion；
-    /// SDK 可能追加 "+提交哈希" 后缀，需截断）
-    /// </summary>
-    private static string AppVersion
-    {
-        get
-        {
-            string version = Assembly.GetExecutingAssembly()
-                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0";
-            int plus = version.IndexOf('+');
-            return plus >= 0 ? version[..plus] : version;
-        }
     }
 
     /// <summary>
@@ -1319,31 +1292,27 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(
-                await UpdateHttpClient.GetStringAsync(GitHubLatestReleaseApi));
-            string latestTag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
-            string releaseUrl = document.RootElement.TryGetProperty("html_url", out JsonElement url)
-                ? url.GetString() ?? GitHubReleasesUrl
-                : GitHubReleasesUrl;
-            string latestVersionText = latestTag.TrimStart('v', 'V');
-
-            if (!Version.TryParse(AppVersion, out Version? currentVersion)
-                || !Version.TryParse(latestVersionText, out Version? latestVersion))
+            // 手动检查不受“跳过此版本”影响，被跳过的版本仍可在这里看到。
+            UpdateInfo? update = await UpdateCheckService.CheckAsync(CancellationToken.None);
+            if (update == null)
             {
-                UpdateStatusText.Text = $"当前版本 v{AppVersion}，最新版本 {latestTag}。";
-                ShowReleasePrompt(latestTag, releaseUrl);
+                UpdateStatusText.Text = "检查更新失败，请检查网络连接。";
+                MessageBox.Show("检查更新失败：接口返回内容中没有版本标签。", "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            if (latestVersion <= currentVersion)
+            string latestTag = update.Tag;
+            string currentVersion = UpdateCheckService.CurrentVersion;
+
+            if (!UpdateCheckService.IsNewer(latestTag, currentVersion))
             {
-                UpdateStatusText.Text = $"当前版本 v{AppVersion} 已是最新版本。";
+                UpdateStatusText.Text = $"当前版本 v{currentVersion} 已是最新版本。";
                 MessageBox.Show(UpdateStatusText.Text, "检查更新", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
-                UpdateStatusText.Text = $"当前版本 v{AppVersion}，最新版本 {latestTag}。";
-                ShowReleasePrompt(latestTag, releaseUrl);
+                UpdateStatusText.Text = $"当前版本 v{currentVersion}，最新版本 {latestTag}。";
+                ShowReleasePrompt(latestTag, update.ReleaseUrl);
             }
         }
         catch (Exception ex)
@@ -1646,6 +1615,11 @@ public partial class SettingsWindow : Window
             _settings.ShowSenSchedule = _resetShowSenSchedule.Value;
             _resetShowSenSchedule = null;
         }
+        if (_resetSkippedUpdateVersion != null)
+        {
+            _settings.SkippedUpdateVersion = _resetSkippedUpdateVersion;
+            _resetSkippedUpdateVersion = null;
+        }
         _settings.ShowSenPhaseCircles = SenPhaseCircleCheckBox.IsChecked == true;
         _settings.SenOnlineUrl = SenOnlineUrlTextBox.Text.Trim();
         _settings.SenSchedules = _senSchedules.ToList();
@@ -1755,6 +1729,7 @@ public partial class SettingsWindow : Window
         IcsRefreshCombo.SelectedIndex = Array.IndexOf(IcsRefreshValues, defaults.IcsRefreshMinutes);
         SenScheduleEnabledCheckBox.IsChecked = defaults.SenScheduleEnabled;
         _resetShowSenSchedule = defaults.ShowSenSchedule;
+        _resetSkippedUpdateVersion = defaults.SkippedUpdateVersion;
         SenPhaseCircleCheckBox.IsChecked = defaults.ShowSenPhaseCircles;
         SenOnlineUrlTextBox.Text = defaults.SenOnlineUrl;
         _senSchedules.Clear();
@@ -1912,7 +1887,7 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            Process.Start(new ProcessStartInfo(GitHubReleasesUrl)
+            Process.Start(new ProcessStartInfo(UpdateCheckService.GitHubReleasesUrl)
             {
                 UseShellExecute = true
             });

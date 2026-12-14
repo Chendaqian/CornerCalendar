@@ -46,5 +46,6 @@
     "逝世"
   ],
   "HistoryMaxItems": 0,
-  "HistoryMinYear": 1900
+  "HistoryMinYear": 1900,
+  "SkippedUpdateVersion": ""
 }

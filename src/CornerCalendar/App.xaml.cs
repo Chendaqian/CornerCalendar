@@ -26,6 +26,8 @@ public partial class App : Application
     private DispatcherTimer? _weatherTimer;
     private CancellationTokenSource? _weatherRefreshCts;
     private CancellationTokenSource? _senOnlineCts;
+    private DispatcherTimer? _updateCheckTimer;
+    private UpdateInfo? _pendingUpdate;
     private CancellationTokenSource? _commandServerCts;
     private TaskbarClockService? _taskbarClockService;
     private bool _restartRequested;
@@ -60,6 +62,9 @@ public partial class App : Application
 
         // 左键点击弹出日历
         _trayIcon.TrayLeftMouseDown += (s, args) => TogglePopup();
+
+        // 点击“发现新版本”的系统通知时打开下载页面
+        _trayIcon.TrayBalloonTipClicked += (s, args) => OpenPendingUpdatePage();
 
         // 接管任务栏时钟左键点击：点击时钟展开/收起日历面板（不创建覆盖窗口）
         StartTaskbarClockService();
@@ -99,6 +104,7 @@ public partial class App : Application
         _trayIcon.ContextMenu = CreateContextMenu();
         InitializeJumpList();
         StartCommandServer();
+        StartUpdateCheck();
 
         // 启动空闲时预建主面板（构造内含天气预载），首次点击托盘即可直接显示
         Dispatcher.BeginInvoke(
@@ -280,6 +286,17 @@ public partial class App : Application
         };
         restartItem.Click += (s, args) => RestartApplication();
         menu.Items.Add(restartItem);
+
+        // 仅在检查到尚未处理的新版本时显示；系统通知本身放不下“跳过”按钮，由这里提供入口
+        if (_pendingUpdate != null)
+        {
+            MenuItem skipUpdateItem = new()
+            {
+                Header = CreateMenuHeader($"跳过新版本 {_pendingUpdate.Tag}", SettingsIconGeometry)
+            };
+            skipUpdateItem.Click += (s, args) => SkipPendingUpdate();
+            menu.Items.Add(skipUpdateItem);
+        }
 
         menu.Items.Add(new Separator());
 
@@ -576,10 +593,99 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// 启动一段时间后在后台检查一次新版本；失败时静默，不打扰使用。
+    /// </summary>
+    private void StartUpdateCheck()
+    {
+        _updateCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _updateCheckTimer.Tick += OnUpdateCheckTimerTick;
+        _updateCheckTimer.Start();
+    }
+
+    private void OnUpdateCheckTimerTick(object? sender, EventArgs e)
+    {
+        StopUpdateCheck();
+        _ = CheckForUpdateAsync();
+    }
+
+    private void StopUpdateCheck()
+    {
+        if (_updateCheckTimer == null)
+            return;
+
+        _updateCheckTimer.Stop();
+        _updateCheckTimer.Tick -= OnUpdateCheckTimerTick;
+        _updateCheckTimer = null;
+    }
+
+    private async Task CheckForUpdateAsync()
+    {
+        try
+        {
+            UpdateInfo? update = await UpdateCheckService.CheckAsync(CancellationToken.None);
+            if (update == null)
+                return;
+
+            AppSettings settings = AppSettings.Current;
+            if (UpdateCheckService.ShouldNotify(update.Tag, UpdateCheckService.CurrentVersion, settings.SkippedUpdateVersion))
+                ShowUpdateNotification(update);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CornerCalendar: Update check failed: {ex.Message}");
+        }
+    }
+
+    private void ShowUpdateNotification(UpdateInfo update)
+    {
+        try
+        {
+            _pendingUpdate = update;
+            _trayIcon!.ContextMenu = CreateContextMenu();
+            _trayIcon.ShowBalloonTip(
+                "发现新版本",
+                $"CornerCalendar 有新版本 {update.Tag}，点击打开下载页面。",
+                BalloonIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("ShowUpdateNotification", ex);
+        }
+    }
+
+    private void SkipPendingUpdate()
+    {
+        if (_pendingUpdate == null)
+            return;
+
+        AppSettings settings = AppSettings.Current;
+        settings.SkippedUpdateVersion = _pendingUpdate.Tag;
+        settings.Save();
+        _pendingUpdate = null;
+        _trayIcon!.ContextMenu = CreateContextMenu();
+    }
+
+    private void OpenPendingUpdatePage()
+    {
+        if (_pendingUpdate == null)
+            return;
+
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_pendingUpdate.ReleaseUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("OpenPendingUpdatePage", ex);
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         try
         {
+            StopUpdateCheck();
             StopWeatherBackgroundRefresh();
             if (_senOnlineCts != null)
             {
