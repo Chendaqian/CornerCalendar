@@ -14,10 +14,25 @@ public sealed class TaskbarClockTextBuffer : IDisposable
 {
     private const string MappingName = @"Local\CornerCalendar.ClockTap";
 
+    // v1.4 之前的宿主与固定模块共用 664 字节布局；Windows 按页取整成 4096 字节。
+    // 旧 DLL 占着这个映射时，新宿主按 5020 字节映射会失败，需要等 Explorer 重启把它释放。
+    private const int LegacyLayoutSize = 664;
+
+    /// <summary>共享内存映射失败后的重试间隔；Explorer 重启后应能自动恢复。</summary>
+    private static readonly TimeSpan CreateRetryDelay = TimeSpan.FromSeconds(10);
+
     private readonly object _sync = new();
     private MemoryMappedFile? _mapping;
     private MemoryMappedViewAccessor? _view;
     private int _version;
+    private DateTime _nextCreateAttemptUtc = DateTime.MinValue;
+    private bool _staleSectionReported;
+
+    /// <summary>
+    /// 共享内存刚创建（含旧段释放后的重建）时触发；此时段内只有默认值，
+    /// 服务需要重新写入接管开关、字号和各屏模式，否则会一直显示系统时间。
+    /// </summary>
+    public event EventHandler? MappingCreated;
 
     /// <summary>开启/关闭接管标记；关闭时原生侧会恢复系统原样。</summary>
     public bool Enabled { get; private set; }
@@ -40,24 +55,112 @@ public sealed class TaskbarClockTextBuffer : IDisposable
     /// <summary>确保共享内存已创建。</summary>
     public bool EnsureCreated()
     {
+        bool created = false;
         lock (_sync)
         {
             if (_view != null)
                 return true;
 
+            // 旧版注入模块占着规格不符的映射时，每秒重试都会失败并刷日志。
+            // 按固定间隔重试，Explorer 重启后自动恢复，同时避免同一条错误反复写入。
+            if (DateTime.UtcNow < _nextCreateAttemptUtc)
+                return false;
+
             try
             {
                 _mapping = MemoryMappedFile.CreateOrOpen(MappingName, ClockTapLayout.TotalSize);
                 _view = _mapping.CreateViewAccessor(0, ClockTapLayout.TotalSize);
-                return true;
+                WriteCurrentState();
+                ReportStaleSectionRecovered();
+                created = true;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                ReportStaleSection(ex);
+                Dispose();
+                return false;
             }
             catch (Exception ex)
             {
                 Helpers.ErrorLog.Write("创建任务栏时钟共享内存", ex);
+                _nextCreateAttemptUtc = DateTime.UtcNow.Add(CreateRetryDelay);
                 Dispose();
                 return false;
             }
         }
+
+        if (created)
+            MappingCreated?.Invoke(this, EventArgs.Empty);
+
+        return created;
+    }
+
+    /// <summary>把已保存的样式与开关写回新创建的段，避免重建后保持默认值（显示系统时间）。</summary>
+    private void WriteCurrentState()
+    {
+        if (_view == null)
+            return;
+
+        BeginWrite();
+        _view.Write(ClockTapLayout.EnabledOffset, Enabled ? 1 : 0);
+        _view.Write(ClockTapLayout.VisibleOffset, Visible ? 1 : 0);
+        _view.Write(ClockTapLayout.FontSizeOffset, FontSize);
+        _view.Write(ClockTapLayout.TextAlignOffset, TextAlign);
+        _view.Write(ClockTapLayout.TextColorOffset, TextColor);
+        WriteString(ClockTapLayout.FontFamilyOffset, FontFamily, ClockTapLayout.FontCapacity);
+        EndWrite();
+    }
+
+    /// <summary>
+    /// 判定现有同名映射是否仍是旧版 664 字节布局：旧布局可以映射 664 字节，
+    /// 但映射不到当前总长，这与"残留映射大小不足"的症状一致。
+    /// </summary>
+    private static bool HasLegacyLayout()
+    {
+        try
+        {
+            using MemoryMappedFile existing = MemoryMappedFile.OpenExisting(MappingName, MemoryMappedFileRights.ReadWrite);
+            using MemoryMappedViewAccessor probe = existing.CreateViewAccessor(
+                0,
+                LegacyLayoutSize,
+                MemoryMappedFileAccess.ReadWrite);
+            return probe.Capacity >= LegacyLayoutSize;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 映射失败时只记录一次可操作的提示：重复的"Access is denied"（旧版实测每秒一条）
+    /// 会把真正原因埋掉，用户也不知道要重启 Explorer。
+    /// </summary>
+    private void ReportStaleSection(Exception exception)
+    {
+        _nextCreateAttemptUtc = DateTime.UtcNow.Add(CreateRetryDelay);
+        if (_staleSectionReported)
+            return;
+
+        _staleSectionReported = true;
+        string reason = HasLegacyLayout()
+            ? $"同名共享内存仍是旧版布局（{LegacyLayoutSize} 字节），当前版本需要 {ClockTapLayout.TotalSize} 字节，" +
+              "通常是旧版 ClockTap.dll（v1.4 之前的固定模块）仍驻留在 Explorer 中并占着旧映射。"
+            : "已存在同名共享内存但无法按当前大小写入，可能是上次注入的映射残留或权限不符。";
+        Helpers.ErrorLog.Write(
+            "创建任务栏时钟共享内存",
+            $"{reason}{Environment.NewLine}请完全退出本应用，然后重启“Windows 资源管理器”或重启系统，再重新启动本应用。" +
+            $"{Environment.NewLine}底层错误：{exception.Message}");
+    }
+
+    private void ReportStaleSectionRecovered()
+    {
+        _nextCreateAttemptUtc = DateTime.MinValue;
+        if (!_staleSectionReported)
+            return;
+
+        _staleSectionReported = false;
+        Helpers.ErrorLog.Write("创建任务栏时钟共享内存", "旧版映射已释放，已按当前布局重新创建共享内存。");
     }
 
     /// <summary>写入两行文本。</summary>

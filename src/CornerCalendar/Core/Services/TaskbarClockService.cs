@@ -18,9 +18,14 @@ namespace CornerCalendar.Core.Services;
 /// </remarks>
 public sealed class TaskbarClockService : IDisposable
 {
-    private static readonly TimeSpan TextInterval = TimeSpan.FromSeconds(1);
+    // 任务栏时钟只在每分钟 :00 左右读取一次共享文本。发布节奏要比读取更密，
+    // 否则 :00 那次读取可能落在上一次发布之后，屏幕上就会一直显示上一分钟。
+    private static readonly TimeSpan TextInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ShellCheckInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(3);
+
+    // 提前发布下一分钟，抵消任务栏在 :00 读取时共享内存里还是上一分钟文本的问题。
+    private const int ComposeLookAheadMilliseconds = 600;
 
     private const string ClockTapFileName = "ClockTap.dll";
 
@@ -81,6 +86,9 @@ public sealed class TaskbarClockService : IDisposable
             return;
 
         _buffer ??= new TaskbarClockTextBuffer();
+        // 旧段释放后重建的共享内存只有默认值，必须重新应用接管开关与逐屏模式。
+        _buffer.MappingCreated -= OnBufferMappingCreated;
+        _buffer.MappingCreated += OnBufferMappingCreated;
         _buffer.EnsureCreated();
         _buffer.SetVisible(true);
 
@@ -136,6 +144,14 @@ public sealed class TaskbarClockService : IDisposable
 
         if (_interceptor?.Enabled == true)
             TaskbarClockHelper.RefreshInBackground();
+    }
+
+    private void OnBufferMappingCreated(object? sender, EventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        ApplySettings();
     }
 
     public void Dispose()
@@ -245,7 +261,8 @@ public sealed class TaskbarClockService : IDisposable
 
         try
         {
-            buffer.Publish(TaskbarClockTextComposer.Compose(DateTime.Now, AppSettings.Current));
+            DateTime composedAt = DateTime.Now.AddMilliseconds(ComposeLookAheadMilliseconds);
+            buffer.Publish(TaskbarClockTextComposer.Compose(composedAt, AppSettings.Current));
         }
         catch (Exception ex)
         {
@@ -296,6 +313,9 @@ public sealed class TaskbarClockService : IDisposable
                         Volatile.Write(ref _injectedProcessId, processId);
                         _lastInjectFailed = false;
                         Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({processId})");
+                        // 注入完成后提醒任务栏重新读取一次；能否立即生效取决于系统版本，
+                        // 不支持时最迟在下一分钟的 :00 刷新。
+                        TaskbarClockHelper.RefreshClockDisplay();
                     }
                     else
                     {
