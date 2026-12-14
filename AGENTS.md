@@ -139,9 +139,9 @@ dotnet test src\CornerCalendar.sln -c Release --no-build
 ### 原生实现与符号缓存
 
 - 不创建任务栏覆盖窗口，不修改系统文件。可以按用户配置隐藏系统原生时钟；保留通知中心与控制中心功能。
-- `ClockTap.dll` 注入任务栏所属 explorer。Windows 11 全部自定义时挂钩 `GetTimeFormatEx/GetDateFormatEx`，只替换来自 `SystemTray.dll` 的时钟格式化调用。通过转发入口传入的原始调用地址识别调用模块，不依赖动态跳板上的栈回溯。
+- `ClockTap.dll` 注入任务栏所属 explorer。Windows 11 全部自定义时，符号可解析则优先直写原生时钟 TextBlock（秒级刷新、启动即生效）；符号不可用或连续三次写不到元素时回退整分格式化钩子。定位 `GetTaskbarHost` 必须用完整符号名精确匹配，避免命中 `GetTaskbarHostWithFocus`、`GetTaskbarHostForMonitor` 等同名变体。格式化钩子只替换来自 `SystemTray.dll` 的时钟格式化调用。通过转发入口传入的原始调用地址识别调用模块，不依赖动态跳板上的栈回溯。
 - Windows 11 逐屏混合时，由 `ClockXaml.h` 在任务栏所属 UI 线程更新原生时钟的 TextBlock 或可见性，保存并恢复原有文本、绑定和可见性，不创建额外 XAML 元素。
-- Windows 11 首次逐屏设置需要从微软公开符号服务器获取与当前 `Taskbar.dll` 匹配的 PDB，缓存在 `%LOCALAPPDATA%\CornerCalendar\symbols\<GUID和Age>\Taskbar.pdb`。缓存后可离线使用，Windows 更新后可能需要重新获取。全部自定义模式不需要此步骤。符号解析失败时不要假定逐屏设置已生效。
+- Windows 11 首次需要符号时，从微软公开符号服务器获取与当前 `Taskbar.dll` 匹配的 PDB，缓存在 `%LOCALAPPDATA%\CornerCalendar\symbols\<GUID和Age>\Taskbar.pdb`。下载使用 WinINet 跟随系统（IE）代理；WinHTTP 默认直连，在需要本地代理的机器上会卡住。缓存后可离线使用，Windows 更新后可能需要重新获取。符号解析失败时不要假定直写或逐屏设置已生效。
 - 不硬编码其他 Windows 版本的函数偏移。定位 `GetTaskbarHost` 所属接口时必须按匹配符号限制虚表边界，不跨相邻虚表查找，以免传错 this 并触发 Explorer 的 CFG 检查。
 - Windows 10 子类化 `TrayClockWClass`，按共享内存自绘两行并根据 DPI 调整宽度，保持右侧锚定，限制扩展范围；系统模式恢复原生绘制，隐藏模式隐藏时钟，退出恢复原有可见性和宽度。
 - 宿主每 500 毫秒向 `Local\CornerCalendar.ClockTap` 发布文本和心跳；整分前约 0.6 秒提前写入下一分钟文本（任务栏只在整分格式化一次，晚写会晚一分钟）。原生侧超过 5 秒无心跳会停止接管。explorer 重启后服务自动重新注入。

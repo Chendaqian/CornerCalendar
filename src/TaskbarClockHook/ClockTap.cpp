@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 #include <dbghelp.h>
-#include <winhttp.h>
+#include <wininet.h>
 #include <unknwn.h>
 #undef GetCurrentTime
 #include <winrt/Windows.UI.Xaml.h>
@@ -27,7 +27,7 @@
 #include "ClockTextShared.h"
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "dbghelp.lib")
-#pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "wininet.lib")
 
 #define CLOCKTAP_MAX_PATCHES 512
 #define CLOCKTAP_MAX_CLOCKS 8

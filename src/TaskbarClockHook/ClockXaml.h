@@ -45,6 +45,11 @@ namespace ClockXaml
 	bool restoreUi;
 	thread_local bool updating;
 	ULONGLONG lastAttempt;
+	// 每次调度成功写入的 TextBlock 数：Tick 用它判断直写是否真的生效，失效时回退钩子。
+	volatile LONG applied;
+	// 连续找不到时钟元素的次数，以及暂停重试的时间点。
+	LONG misses;
+	ULONGLONG retryAt;
 
 	bool ReadPointer(void* address, void** result)
 	{
@@ -63,7 +68,7 @@ namespace ClockXaml
 	{
 		HINTERNET value;
 		explicit InternetHandle(HINTERNET handle) : value(handle) {}
-		~InternetHandle() { if (value) WinHttpCloseHandle(value); }
+		~InternetHandle() { if (value) InternetCloseHandle(value); }
 		InternetHandle(const InternetHandle&) = delete;
 	};
 
@@ -105,21 +110,26 @@ namespace ClockXaml
 		if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
 			return true;
 
-		InternetHandle session(WinHttpOpen(L"CornerCalendar/1.4", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-			WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+		// 用 WinINet 下载：它会跟随系统（IE）代理设置。WinHTTP 默认直连，
+		// 在需要本地代理才能访问外网的机器上会卡住并留下 0 字节临时文件。
+		InternetHandle session(InternetOpenW(L"CornerCalendar/1.4", INTERNET_OPEN_TYPE_PRECONFIG,
+			nullptr, nullptr, 0));
 		if (!session.value)
 			return false;
-		WinHttpSetTimeouts(session.value, 3000, 3000, 3000, 3000);
-		InternetHandle connection(WinHttpConnect(session.value, L"msdl.microsoft.com", INTERNET_DEFAULT_HTTPS_PORT, 0));
+		DWORD timeout = 10000;
+		InternetSetOptionW(session.value, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
+		InternetSetOptionW(session.value, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
+		InternetHandle connection(InternetConnectW(session.value, L"msdl.microsoft.com", INTERNET_DEFAULT_HTTPS_PORT,
+			nullptr, nullptr, INTERNET_SERVICE_HTTP, 0, 0));
 		std::wstring resource = L"/download/symbols/Taskbar.pdb/" + std::wstring(key) + L"/Taskbar.pdb";
-		InternetHandle request(connection.value ? WinHttpOpenRequest(connection.value, L"GET", resource.c_str(),
-			nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr);
-		if (!request.value || !WinHttpSendRequest(request.value, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
-			WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(request.value, nullptr))
+		const wchar_t* accept[] = { L"*/*", nullptr };
+		InternetHandle request(connection.value ? HttpOpenRequestW(connection.value, L"GET", resource.c_str(),
+			nullptr, nullptr, accept, INTERNET_FLAG_SECURE | INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0) : nullptr);
+		if (!request.value || !HttpSendRequestW(request.value, nullptr, 0, nullptr, 0))
 			return false;
 		DWORD status = 0, statusSize = sizeof(status);
-		if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-			WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX) || status != 200)
+		if (!HttpQueryInfoW(request.value, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER,
+			&status, &statusSize, nullptr) || status != 200)
 			return false;
 		std::wstring temporary = path + L".tmp";
 		HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -131,7 +141,7 @@ namespace ClockXaml
 		while (!g_stop && HostIsRunning() && GetTickCount64() - started < 60000)
 		{
 			DWORD length = 0, written = 0;
-			if (!WinHttpReadData(request.value, buffer, sizeof(buffer), &length))
+			if (!InternetReadFile(request.value, buffer, sizeof(buffer), &length))
 				break;
 			if (!length)
 			{
@@ -158,9 +168,9 @@ namespace ClockXaml
 			found->secondaryTables.push_back(static_cast<ULONG_PTR>(symbol->Address));
 		else if (name.find("CTaskBand::") == 0 && name.find("vftable") != std::string::npos)
 			found->primaryTables.push_back(static_cast<ULONG_PTR>(symbol->Address));
-		else if (name.find("CSecondaryTaskBand::GetTaskbarHost") != std::string::npos)
+		else if (name == "CSecondaryTaskBand::GetTaskbarHost")
 			found->secondary = reinterpret_cast<void*>(symbol->Address);
-		else if (name.find("CTaskBand::GetTaskbarHost") != std::string::npos)
+		else if (name == "CTaskBand::GetTaskbarHost")
 			found->primary = reinterpret_cast<void*>(symbol->Address);
 		else if (name.find("TaskbarHost::FrameHeight") != std::string::npos && !found->height)
 			found->height = reinterpret_cast<void*>(symbol->Address);
@@ -281,6 +291,7 @@ namespace ClockXaml
 		TextBlock text = item.text.get();
 		if (!text || updating)
 			return;
+		InterlockedIncrement(&applied);
 		winrt::hstring desired(item.date ? snapshot.dateLine : snapshot.timeLine);
 		if (text.Text() == desired)
 			return;
@@ -486,28 +497,51 @@ namespace ClockXaml
 		return success;
 	}
 
+	// 连续三次写不到时钟元素，说明符号解析出的接口与当前系统不符，回退钩子并暂停一分钟再试。
+	const LONG XAML_MAX_MISSES = 3;
+	const ULONGLONG XAML_RETRY_DELAY = 60000;
+
+	void RestoreXaml()
+	{
+		if (InterlockedExchange(&g_perMonitorXaml, 0) == 0)
+			return;
+		Dispatch(true);
+		EnumWindows(RefreshTaskbarClock, 0);
+	}
+
 	void Tick()
 	{
 		SharedSnapshot snapshot = {};
 		if (!ReadSharedSnapshot(snapshot))
+		{
+			RestoreXaml();
 			return;
-		bool mixed = false;
-		for (LONG index = 0; index < snapshot.monitorCount && index < CLOCKTAP_MAX_MONITORS; ++index)
-			mixed = mixed || snapshot.monitors[index].mode != 1;
-		if (mixed && ResolveSymbols())
-		{
-			if (InterlockedExchange(&g_perMonitorXaml, 1) == 0)
-				EnumWindows(RefreshTaskbarClock, 0);
-			Dispatch(false);
 		}
-		else if (!mixed && g_perMonitorXaml)
+
+		// 任务栏只在整分左右格式化一次，钩子无法做到秒级刷新与即时生效；符号可用时直接改原生 TextBlock。
+		bool ready = GetTickCount64() >= retryAt && ResolveSymbols();
+		if (!ready)
 		{
-			Dispatch(true);
-			InterlockedExchange(&g_perMonitorXaml, 0);
-			EnumWindows(RefreshTaskbarClock, 0);
-		}
-		if (!g_perMonitorXaml)
+			RestoreXaml();
 			EnumWindows(RefreshTaskbarClock, 0); // 自定义秒数按秒更新，系统显示秒开关始终由 Windows 控制。
+			return;
+		}
+
+		InterlockedExchange(&applied, 0);
+		if (InterlockedExchange(&g_perMonitorXaml, 1) == 0)
+			EnumWindows(RefreshTaskbarClock, 0);
+		Dispatch(false);
+		if (applied != 0)
+		{
+			misses = 0;
+			return;
+		}
+		if (++misses < XAML_MAX_MISSES)
+			return;
+		misses = 0;
+		retryAt = GetTickCount64() + XAML_RETRY_DELAY;
+		RestoreXaml();
+		EnumWindows(RefreshTaskbarClock, 0);
 	}
 
 	void Stop()
