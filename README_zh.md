@@ -138,8 +138,8 @@ CornerCalendar 使用 [MIT License](LICENSE.txt) 开源。
 
 ## 共建者
 
-<a href="https://github.com/Chendaqian/MagicCenterHub/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Chendaqian/MagicCenterHub" />
+<a href="https://github.com/Chendaqian/CornerCalendar/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Chendaqian/CornerCalendar" />
 </a>
 
 ## 星标历史
