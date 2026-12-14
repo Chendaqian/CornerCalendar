@@ -137,8 +137,8 @@ The QWeather icons are provided by [QWeather Icons](https://icons.qweather.com/)
 
 ## Contributors
 
-<a href="https://github.com/Chendaqian/MagicCenterHub/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Chendaqian/MagicCenterHub" />
+<a href="https://github.com/Chendaqian/CornerCalendar/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Chendaqian/CornerCalendar" />
 </a>
 
 ## Star History
