@@ -58,6 +58,9 @@ public partial class App : Application
             args.Handled = true;
         };
 
+        // 透明面板仅短时显示，使用软件渲染，减少收起后常驻的图形资源。
+        RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
         // 初始化托盘图标
         _trayIcon = (TaskbarIcon)FindResource("TrayIcon")!;
 
@@ -103,11 +106,6 @@ public partial class App : Application
         InitializeJumpList();
         StartCommandServer();
         StartUpdateCheck();
-
-        // 启动空闲时预建主面板（构造内含天气预载），首次点击托盘即可直接显示
-        Dispatcher.BeginInvoke(
-            DispatcherPriority.ApplicationIdle,
-            new Action(() => _popup ??= new PopupWindow()));
 
         if (startupCommand != null)
         {

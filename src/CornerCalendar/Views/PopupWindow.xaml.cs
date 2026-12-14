@@ -76,9 +76,6 @@ public partial class PopupWindow : Window
         // 面板保持打开时跨过午夜也要移动今日标记
         _dayChangeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _dayChangeTimer.Tick += OnDayChangeTimerTick;
-
-        // 构造期即预载天气：配合 App 启动空闲预建窗口，首次点击托盘也能秒开
-        StartWeatherLoad();
     }
 
     private void OnClockVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
