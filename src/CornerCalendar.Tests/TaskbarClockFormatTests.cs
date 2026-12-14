@@ -94,6 +94,20 @@ public class TaskbarClockFormatTests
     }
 
     [Fact]
+    public void OnlyFallbackUsesNextMinuteAtMidnight()
+    {
+        DateTime now = new(2024, 12, 31, 23, 59, 59, 500);
+        AppSettings settings = new() { TaskbarClockFormat = @"HH:ff:ss\nyyyy-mm-dd" };
+        (TaskbarClockLines current, TaskbarClockLines fallback) = TaskbarClockTextComposer.ComposeForDisplay(now, settings);
+        Assert.Equal(new TaskbarClockLines("23:59:59", "2024-12-31"), current);
+        Assert.Equal(new TaskbarClockLines("00:00:00", "2025-01-01"), fallback);
+        Assert.Equal((current, current), TaskbarClockTextComposer.ComposeForDisplay(now.AddMilliseconds(-101), settings));
+        Assert.Equal(5020, ClockTapLayout.FallbackTimeOffset);
+        Assert.Equal(5276, ClockTapLayout.FallbackDateOffset);
+        Assert.Equal(5532, ClockTapLayout.TotalSize);
+    }
+
+    [Fact]
     public void EnforcesNativeLineLimits()
     {
         Assert.True(TaskbarClockTextComposer.TryFormat(Example, new string('字', 127), out _, out _));

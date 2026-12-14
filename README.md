@@ -32,7 +32,7 @@ CornerCalendar is a Windows calendar utility that replaces the taskbar calendar 
 - Automatic GitHub Release checks with Windows notification center reminders; click a notification to open its release page, or skip that version from the tray menu. The About page includes an automatic-check switch (on by default, checks once 30 seconds after startup) and manual checks.
 - Tray context menu, startup option, light/dark/follow-system themes, configurable font size, and settings/about/update pages.
 - Custom taskbar time is enabled on all displays by default. In Settings → General, choose custom time, Windows time, or hidden time for each display. Templates support spaces, line breaks, weekdays, and lunar dates. Windows controls its own clock format and seconds; exiting restores native clocks.
-- No taskbar overlay windows or system file changes. On Windows 11, per-display settings require an initial download of Microsoft public symbols, cached for offline use. Windows updates may require a new download.
+- No taskbar overlay windows or system file changes. On Windows 11, the app downloads Microsoft public symbols in the background for second-by-second updates and per-display settings. The cache works offline until a Windows update requires new symbols. Without symbols, uniform custom clocks follow the system refresh schedule and mixed configurations show system clocks.
 
 ## Requirements
 

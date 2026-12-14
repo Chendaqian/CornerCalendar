@@ -10,22 +10,15 @@ namespace CornerCalendar.Core.Services;
 /// 任务栏时钟接管服务：把自绘的两行时钟文本注入任务栏，并拦截左键点击打开日历。
 /// </summary>
 /// <remarks>
-/// 文本替换由注入 explorer 的 <c>ClockTap.dll</c> 完成：Windows 11 挂钩任务栏托盘自身的
-/// GetTimeFormatEx/GetDateFormatEx，把系统两行时钟的格式化结果替换成
-/// <see cref="TaskbarClockTextBuffer"/>（共享内存）里的自定义文本；Windows 10 子类化
-/// <c>TrayClockWClass</c>，在 WM_PAINT 里按同一份共享内存自绘两行。两条路径都不创建覆盖窗口。
-/// 本类只负责组装文本、写共享内存、注入与 explorer 重启后的自愈。
+/// Windows 11 优先直写原生时钟，全部自定义时可回退到系统格式化钩子。
+/// Windows 10 子类化 TrayClockWClass，按同一份共享内存自绘两行。
+/// 宿主负责发布文本、准备符号缓存并管理接管生命周期。
 /// </remarks>
 public sealed class TaskbarClockService : IDisposable
 {
-    // 任务栏时钟只在每分钟 :00 左右读取一次共享文本。发布节奏要比读取更密，
-    // 否则 :00 那次读取可能落在上一次发布之后，屏幕上就会一直显示上一分钟。
     private static readonly TimeSpan TextInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ShellCheckInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(3);
-
-    // 提前发布下一分钟，抵消任务栏在 :00 读取时共享内存里还是上一分钟文本的问题。
-    private const int ComposeLookAheadMilliseconds = 600;
 
     private const string ClockTapFileName = "ClockTap.dll";
 
@@ -34,6 +27,7 @@ public sealed class TaskbarClockService : IDisposable
     private readonly DispatcherTimer _clickRefreshTimer;
 
     private TaskbarClockTextBuffer? _buffer;
+    private CancellationTokenSource? _symbolDownload;
     private TaskbarClockClickInterceptor? _interceptor;
     private int _injectedProcessId;
     private int _injectionInProgress;
@@ -118,6 +112,12 @@ public sealed class TaskbarClockService : IDisposable
             && settings.TaskbarClockDisplayMode != TaskbarClockDisplayMode.System;
         if (replaceText)
         {
+            if (WindowsVersion.IsWindows11OrGreater && _symbolDownload == null)
+            {
+                _symbolDownload = new CancellationTokenSource();
+                CancellationToken token = _symbolDownload.Token;
+                _ = Task.Run(() => TaskbarSymbolCache.EnsureAsync(token), token);
+            }
             _buffer.SetFontSize(settings.TaskbarClockFontSize);
             PublishClockText();
             EnsureInjected();
@@ -126,6 +126,7 @@ public sealed class TaskbarClockService : IDisposable
         }
         else
         {
+            CancelSymbolDownload();
             _textTimer.Stop();
             _shellCheckTimer.Stop();
         }
@@ -146,6 +147,13 @@ public sealed class TaskbarClockService : IDisposable
             TaskbarClockHelper.RefreshInBackground();
     }
 
+    private void CancelSymbolDownload()
+    {
+        _symbolDownload?.Cancel();
+        _symbolDownload?.Dispose();
+        _symbolDownload = null;
+    }
+
     private void OnBufferMappingCreated(object? sender, EventArgs e)
     {
         if (_disposed)
@@ -160,6 +168,7 @@ public sealed class TaskbarClockService : IDisposable
             return;
 
         _disposed = true;
+        CancelSymbolDownload();
 
         _textTimer.Stop();
         _textTimer.Tick -= OnTextTimerTick;
@@ -175,7 +184,7 @@ public sealed class TaskbarClockService : IDisposable
             try
             {
                 if (!ModuleInjector.WaitForClockTapUnload(ModuleInjector.GetShellProcessId(), 3000))
-                    ErrorLog.Write("卸载任务栏时钟", new InvalidOperationException("ClockTap.dll 尚未卸载，旧版固定模块需要重启 Explorer。"));
+                    ErrorLog.Write("卸载任务栏时钟", new InvalidOperationException("等待 ClockTap.dll 卸载超时。"));
             }
             catch (Exception ex)
             {
@@ -261,8 +270,9 @@ public sealed class TaskbarClockService : IDisposable
 
         try
         {
-            DateTime composedAt = DateTime.Now.AddMilliseconds(ComposeLookAheadMilliseconds);
-            buffer.Publish(TaskbarClockTextComposer.Compose(composedAt, AppSettings.Current));
+            (TaskbarClockLines current, TaskbarClockLines fallback) =
+                TaskbarClockTextComposer.ComposeForDisplay(DateTime.Now, AppSettings.Current);
+            buffer.Publish(current, fallback);
         }
         catch (Exception ex)
         {

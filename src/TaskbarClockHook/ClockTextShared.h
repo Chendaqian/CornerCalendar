@@ -3,6 +3,7 @@
 #pragma once
 
 #include <windows.h>
+#include <cstddef>
 
 #define CLOCKTAP_MAPPING_NAME L"Local\\CornerCalendar.ClockTap"
 #define CLOCKTAP_LINE_CAPACITY 128
@@ -35,8 +36,12 @@ struct ClockTapShared
 	WCHAR dateLine[CLOCKTAP_LINE_CAPACITY];
 	LONG monitorCount;
 	ClockMonitorFormat monitors[CLOCKTAP_MAX_MONITORS];
+	// 只有整分格式化钩子需要提前读取下一分钟。保留原有字段偏移。
+	WCHAR fallbackTime[CLOCKTAP_LINE_CAPACITY];
+	WCHAR fallbackDate[CLOCKTAP_LINE_CAPACITY];
 };
 #pragma pack(pop)
 
-static_assert(sizeof(ClockTapShared) == 4 * 6 + 2 * (CLOCKTAP_FONT_CAPACITY + CLOCKTAP_LINE_CAPACITY * 2) + 4 + sizeof(ClockMonitorFormat) * CLOCKTAP_MAX_MONITORS,
+static_assert(offsetof(ClockTapShared, fallbackTime) == 5020 && offsetof(ClockTapShared, fallbackDate) == 5276);
+static_assert(sizeof(ClockTapShared) == 4 * 6 + 2 * (CLOCKTAP_FONT_CAPACITY + CLOCKTAP_LINE_CAPACITY * 4) + 4 + sizeof(ClockMonitorFormat) * CLOCKTAP_MAX_MONITORS,
 	"共享内存布局必须与 C# 端一致");

@@ -17,6 +17,17 @@ public static partial class TaskbarClockTextComposer
 
     public static bool UsesSeconds(string? format) => format?.Contains('s') == true;
 
+    internal static (TaskbarClockLines Current, TaskbarClockLines Fallback) ComposeForDisplay(DateTime now, AppSettings settings)
+    {
+        TaskbarClockLines current = Compose(now, settings);
+        // 整分钩子可能先于下一次心跳读取文本，仅在跨分钟时预备下一分钟。
+        TaskbarClockLines fallback = now.Second == 59 && now.Millisecond >= 400
+            ? Compose(now.AddMilliseconds(600), settings)
+            : current;
+
+        return (current, fallback);
+    }
+
     public static TaskbarClockLines Compose(DateTime now, AppSettings settings)
     {
         if (TryFormat(now, settings.TaskbarClockFormat, out TaskbarClockLines lines, out _))
@@ -115,5 +126,7 @@ public static class ClockTapLayout
     public const int MonitorsOffset = 668;
     public const int MonitorEntrySize = 68;
     public const int MaxMonitors = 64;
-    public const int TotalSize = MonitorsOffset + MonitorEntrySize * MaxMonitors;
+    public const int FallbackTimeOffset = MonitorsOffset + MonitorEntrySize * MaxMonitors;
+    public const int FallbackDateOffset = FallbackTimeOffset + LineCapacity * sizeof(char);
+    public const int TotalSize = FallbackDateOffset + LineCapacity * sizeof(char);
 }

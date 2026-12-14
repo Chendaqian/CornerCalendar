@@ -1,11 +1,11 @@
 // 任务栏时钟文本接管：在 explorer 进程内实现两套路径。
-//   Windows 11：挂钩 GetTimeFormatEx / GetDateFormatEx，替换系统任务栏时钟的格式化结果；
+//   Windows 11：优先直写原生 XAML 时钟，全部自定义时可回退到系统格式化钩子；
 //   Windows 10：子类化 TrayClockWClass，在 WM_PAINT 中按同一份共享内存自绘两行。
 //
 // 关键点（来自对 Windows 11 26300 的实测）：
 //   - 可见的时钟文本由 SystemTray.dll 调用 GetTimeFormatEx(fmt=nullptr, flags=0x2/0x6)
 //     和 GetDateFormatEx(fmt=nullptr, flags=0x41) 生成，调用者是 SystemTray.dll。
-//   - 全部显示器自定义时替换这两个调用的返回值；按屏设置通过原生 XAML 时钟文本和可见性实现，
+//   - 全部显示器自定义且直写不可用时替换这两个调用的返回值；按屏设置通过原生 XAML 时钟文本和可见性实现，
 //     关闭或退出时撤销属性回调并恢复文本、绑定和可见性，不创建额外窗口或元素。
 //   - 转发入口传递原始调用地址，用模块归属识别 SystemTray.dll，不依赖具体函数偏移。
 #include <windows.h>
@@ -17,17 +17,15 @@
 #include <string>
 #include <vector>
 #include <dbghelp.h>
-#include <wininet.h>
 #include <unknwn.h>
 #undef GetCurrentTime
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Data.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
-#include "ClockTextShared.h"
+#include "ClockXamlPolicy.h"
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "dbghelp.lib")
-#pragma comment(lib, "wininet.lib")
 
 #define CLOCKTAP_MAX_PATCHES 512
 #define CLOCKTAP_MAX_CLOCKS 8
@@ -249,7 +247,7 @@ namespace
 	};
 
 	// 读取共享内存：定长字符串；version 为序列锁，读写期间版本变化就放弃本次接管。
-	bool ReadSharedSnapshot(SharedSnapshot& snapshot)
+	bool ReadSharedSnapshot(SharedSnapshot& snapshot, bool fallback = false)
 	{
 		snapshot = {};
 
@@ -275,8 +273,9 @@ namespace
 		snapshot.monitorCount = shared->monitorCount;
 		memcpy(snapshot.monitors, shared->monitors, sizeof(snapshot.monitors));
 		wcsncpy_s(snapshot.fontFamily, _countof(snapshot.fontFamily), shared->fontFamily, _TRUNCATE);
-		wcsncpy_s(snapshot.timeLine, _countof(snapshot.timeLine), shared->timeLine, _TRUNCATE);
-		wcsncpy_s(snapshot.dateLine, _countof(snapshot.dateLine), shared->dateLine, _TRUNCATE);
+		const bool useFallback = fallback && shared->fallbackTime[0] != L'\0';
+		wcsncpy_s(snapshot.timeLine, _countof(snapshot.timeLine), useFallback ? shared->fallbackTime : shared->timeLine, _TRUNCATE);
+		wcsncpy_s(snapshot.dateLine, _countof(snapshot.dateLine), useFallback ? shared->fallbackDate : shared->dateLine, _TRUNCATE);
 		MemoryBarrier();
 		if (shared->version != version)
 		{
@@ -324,7 +323,7 @@ namespace
 	bool ReadSharedLine(wchar_t* timeLine, size_t timeCapacity, wchar_t* dateLine, size_t dateCapacity)
 	{
 		SharedSnapshot snapshot = {};
-		if (!ReadSharedSnapshot(snapshot))
+		if (!ReadSharedSnapshot(snapshot, true) || !AllCustom(snapshot.monitors, snapshot.monitorCount))
 			return false;
 
 		wcsncpy_s(timeLine, timeCapacity, snapshot.timeLine, _TRUNCATE);

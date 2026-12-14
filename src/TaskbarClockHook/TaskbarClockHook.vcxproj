@@ -70,6 +70,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ClockTap.cpp" />
+    <ClCompile Include="ClockXamlPolicyTests.cpp" />
+    <ClInclude Include="ClockXamlPolicy.h" />
     <ClInclude Include="ClockTextShared.h" />
     <ClInclude Include="ClockXaml.h" />
     <None Include="ClockTap.def" />

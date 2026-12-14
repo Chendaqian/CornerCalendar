@@ -43,13 +43,11 @@ namespace ClockXaml
 	CallbackRelay* uiRelay;
 	UINT uiMessage;
 	bool restoreUi;
+	bool restorePending;
 	thread_local bool updating;
 	ULONGLONG lastAttempt;
-	// 每次调度成功写入的 TextBlock 数：Tick 用它判断直写是否真的生效，失效时回退钩子。
-	volatile LONG applied;
-	// 连续找不到时钟元素的次数，以及暂停重试的时间点。
-	LONG misses;
-	ULONGLONG retryAt;
+	ClockXamlPolicy policy;
+	void* volatile updatedTaskbar;
 
 	bool ReadPointer(void* address, void** result)
 	{
@@ -64,15 +62,7 @@ namespace ClockXaml
 		}
 	}
 
-	struct InternetHandle
-	{
-		HINTERNET value;
-		explicit InternetHandle(HINTERNET handle) : value(handle) {}
-		~InternetHandle() { if (value) InternetCloseHandle(value); }
-		InternetHandle(const InternetHandle&) = delete;
-	};
-
-	// 仅下载与当前 Taskbar.dll 的 RSDS 标识一致的微软公开符号，按系统版本缓存。
+	// 宿主负责异步下载。只读与当前已加载 Taskbar.dll 的 RSDS 标识一致的缓存。
 	bool GetSymbolFile(HMODULE module, std::wstring& path)
 	{
 		BYTE* base = reinterpret_cast<BYTE*>(module);
@@ -101,63 +91,9 @@ namespace ClockXaml
 		if (!GetEnvironmentVariableW(L"LOCALAPPDATA", local, _countof(local)))
 			return false;
 		std::wstring folder = std::wstring(local) + L"\\CornerCalendar";
-		CreateDirectoryW(folder.c_str(), nullptr);
-		folder += L"\\symbols";
-		CreateDirectoryW(folder.c_str(), nullptr);
-		folder += L"\\" + std::wstring(key);
-		CreateDirectoryW(folder.c_str(), nullptr);
-		path = folder + L"\\Taskbar.pdb";
-		if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES)
-			return true;
+		path = folder + L"\\symbols\\" + key + L"\\Taskbar.pdb";
 
-		// 用 WinINet 下载：它会跟随系统（IE）代理设置。WinHTTP 默认直连，
-		// 在需要本地代理才能访问外网的机器上会卡住并留下 0 字节临时文件。
-		InternetHandle session(InternetOpenW(L"CornerCalendar/1.4", INTERNET_OPEN_TYPE_PRECONFIG,
-			nullptr, nullptr, 0));
-		if (!session.value)
-			return false;
-		DWORD timeout = 10000;
-		InternetSetOptionW(session.value, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
-		InternetSetOptionW(session.value, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
-		InternetHandle connection(InternetConnectW(session.value, L"msdl.microsoft.com", INTERNET_DEFAULT_HTTPS_PORT,
-			nullptr, nullptr, INTERNET_SERVICE_HTTP, 0, 0));
-		std::wstring resource = L"/download/symbols/Taskbar.pdb/" + std::wstring(key) + L"/Taskbar.pdb";
-		const wchar_t* accept[] = { L"*/*", nullptr };
-		InternetHandle request(connection.value ? HttpOpenRequestW(connection.value, L"GET", resource.c_str(),
-			nullptr, nullptr, accept, INTERNET_FLAG_SECURE | INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0) : nullptr);
-		if (!request.value || !HttpSendRequestW(request.value, nullptr, 0, nullptr, 0))
-			return false;
-		DWORD status = 0, statusSize = sizeof(status);
-		if (!HttpQueryInfoW(request.value, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER,
-			&status, &statusSize, nullptr) || status != 200)
-			return false;
-		std::wstring temporary = path + L".tmp";
-		HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-		if (file == INVALID_HANDLE_VALUE)
-			return false;
-		bool complete = false;
-		BYTE buffer[32768];
-		ULONGLONG started = GetTickCount64();
-		while (!g_stop && HostIsRunning() && GetTickCount64() - started < 60000)
-		{
-			DWORD length = 0, written = 0;
-			if (!InternetReadFile(request.value, buffer, sizeof(buffer), &length))
-				break;
-			if (!length)
-			{
-				complete = true;
-				break;
-			}
-			if (!WriteFile(file, buffer, length, &written, nullptr) || written != length)
-				break;
-		}
-		CloseHandle(file);
-		if (complete)
-			complete = MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
-		if (!complete)
-			DeleteFileW(temporary.c_str());
-
-		return complete;
+		return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 	}
 
 	BOOL CALLBACK CollectSymbol(PSYMBOL_INFO symbol, ULONG, void* context)
@@ -182,13 +118,13 @@ namespace ClockXaml
 	{
 		if (symbols.primary && symbols.secondary && symbols.rootOffset)
 			return true;
-		if (lastAttempt && GetTickCount64() - lastAttempt < 60000)
-			return false;
-		lastAttempt = GetTickCount64();
 		HMODULE taskbar = GetModuleHandleW(L"Taskbar.dll");
 		std::wstring path;
 		if (!taskbar || !GetSymbolFile(taskbar, path) || g_stop || !HostIsRunning())
 			return false;
+		if (lastAttempt && GetTickCount64() - lastAttempt < 60000)
+			return false;
+		lastAttempt = GetTickCount64();
 		HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, GetCurrentProcessId());
 		if (!process)
 			return false;
@@ -286,19 +222,20 @@ namespace ClockXaml
 		return element && element.XamlRoot() ? element.XamlRoot().Content().try_as<FrameworkElement>() : nullptr;
 	}
 
-	void WriteText(TextOverride& item, const SharedSnapshot& snapshot)
+	bool WriteText(TextOverride& item, const SharedSnapshot& snapshot)
 	{
 		TextBlock text = item.text.get();
-		if (!text || updating)
-			return;
-		InterlockedIncrement(&applied);
+		if (!text || updating || !text.XamlRoot())
+			return false;
 		winrt::hstring desired(item.date ? snapshot.dateLine : snapshot.timeLine);
 		if (text.Text() == desired)
-			return;
+			return true;
 		updating = true;
 		try { text.Text(desired); }
 		catch (...) { updating = false; throw; }
 		updating = false;
+
+		return text.Text() == desired;
 	}
 
 	void Restore(TextOverride& item)
@@ -348,8 +285,11 @@ namespace ClockXaml
 		element.Visibility(Visibility::Collapsed);
 	}
 
-	void Visit(const DependencyObject& node, HWND taskbar, const SharedSnapshot& snapshot, bool insideClock = false)
+	enum ClockPart { Time = 1, Date = 2, Both = Time | Date, Hidden = 4 };
+
+	int Visit(const DependencyObject& node, HWND taskbar, const SharedSnapshot& snapshot, bool insideClock = false)
 	{
+		int parts = 0;
 		FrameworkElement element = node.try_as<FrameworkElement>();
 		if (element)
 		{
@@ -359,7 +299,7 @@ namespace ClockXaml
 				if (MonitorFormat(taskbar, snapshot) == 2)
 				{
 					Hide(element, taskbar);
-					return;
+					return Hidden;
 				}
 				insideClock = true;
 			}
@@ -400,45 +340,64 @@ namespace ClockXaml
 						overrides.push_back(std::move(created));
 						Log(L"XAML-CLOCK hwnd=%p name=%s", taskbar, element.Name().c_str());
 					}
-					WriteText(*item, snapshot);
+					if (WriteText(*item, snapshot))
+						parts |= item->date ? Date : Time;
 				}
 			}
 		}
 		int count = VisualTreeHelper::GetChildrenCount(node);
 		for (int index = 0; index < count; ++index)
-			Visit(VisualTreeHelper::GetChild(node, index), taskbar, snapshot, insideClock);
+			parts |= Visit(VisualTreeHelper::GetChild(node, index), taskbar, snapshot, insideClock);
+
+		return parts;
 	}
 
-	void Update(HWND taskbar)
+	bool Update(HWND taskbar)
 	{
 		SharedSnapshot snapshot = {};
-		LONG mode = !restoreUi && ReadSharedSnapshot(snapshot) ? MonitorFormat(taskbar, snapshot) : 0;
+		if (!restoreUi && !ReadSharedSnapshot(snapshot))
+			return true; // 发布中，保留当前文字、绑定及可见性。
+		LONG mode = restoreUi ? 0 : MonitorFormat(taskbar, snapshot);
 		bool custom = mode == 1;
+		int parts = 0;
 		for (auto it = hiddenClocks.begin(); it != hiddenClocks.end();)
 		{
-			if ((*it)->taskbar == taskbar && (mode != 2 || !(*it)->element.get()))
+			HiddenClock& item = **it;
+			if (item.taskbar == taskbar)
 			{
-				Restore(**it);
-				it = hiddenClocks.erase(it);
+				FrameworkElement element = item.element.get();
+				if (mode != 2 || !element || !element.XamlRoot())
+				{
+					Restore(item);
+					it = hiddenClocks.erase(it);
+					continue;
+				}
+				parts |= Hidden;
 			}
-			else
-				++it;
+			++it;
 		}
 		for (auto it = overrides.begin(); it != overrides.end();)
 		{
-			if ((*it)->taskbar == taskbar && (!custom || !(*it)->text.get()))
+			TextOverride& item = **it;
+			if (item.taskbar == taskbar)
 			{
-				Restore(**it);
-				it = overrides.erase(it);
+				if (!custom || !WriteText(item, snapshot))
+				{
+					Restore(item);
+					it = overrides.erase(it);
+					continue;
+				}
+				parts |= item.date ? Date : Time;
 			}
-			else
-				++it;
+			++it;
 		}
-		if (mode == 0)
-			return;
+		// 已缓存的时钟仍在树中时，无需逐秒遍历整个任务栏。
+		int expected = custom ? Both : Hidden;
+		if (mode == 0 || parts == expected)
+			return true;
 		FrameworkElement root = TaskbarRoot(taskbar);
-		if (root)
-			Visit(root, taskbar, snapshot);
+
+		return root && Visit(root, taskbar, snapshot) == expected;
 	}
 
 	LRESULT CALLBACK UiCallback(int code, WPARAM wParam, LPARAM lParam)
@@ -448,7 +407,11 @@ namespace ClockXaml
 			const CWPSTRUCT* message = reinterpret_cast<const CWPSTRUCT*>(lParam);
 			if (message->message == uiMessage && message->wParam == reinterpret_cast<WPARAM>(g_module))
 			{
-				try { Update(message->hwnd); }
+				try
+				{
+					if (Update(message->hwnd))
+						InterlockedExchangePointer(&updatedTaskbar, message->hwnd);
+				}
 				catch (const winrt::hresult_error& error) { Log(L"XAML-ERR %08X %s", error.code().value, error.message().c_str()); }
 				catch (...) { Log(L"XAML-ERR unknown"); }
 			}
@@ -467,14 +430,15 @@ namespace ClockXaml
 		DWORD thread = GetWindowThreadProcessId(taskbar, &process);
 		if (process != GetCurrentProcessId())
 			return TRUE;
+		ClockDispatchResult& dispatch = *reinterpret_cast<ClockDispatchResult*>(context);
+		InterlockedExchangePointer(&updatedTaskbar, nullptr);
 		HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, reinterpret_cast<HOOKPROC>(uiRelay->entry), nullptr, thread);
 		DWORD_PTR result = 0;
 		bool ok = hook && SendMessageTimeoutW(taskbar, uiMessage, reinterpret_cast<WPARAM>(g_module), 0,
 			SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, &result);
 		if (hook)
 			UnhookWindowsHookEx(hook);
-		if (!ok)
-			*reinterpret_cast<bool*>(context) = false;
+		dispatch.Record(ok && updatedTaskbar == taskbar);
 
 		return TRUE;
 	}
@@ -491,57 +455,34 @@ namespace ClockXaml
 				return false;
 		}
 		restoreUi = restore;
-		bool success = true;
-		EnumWindows(SendUpdate, reinterpret_cast<LPARAM>(&success));
+		ClockDispatchResult result;
 
-		return success;
-	}
-
-	// 连续三次写不到时钟元素，说明符号解析出的接口与当前系统不符，回退钩子并暂停一分钟再试。
-	const LONG XAML_MAX_MISSES = 3;
-	const ULONGLONG XAML_RETRY_DELAY = 60000;
-
-	void RestoreXaml()
-	{
-		if (InterlockedExchange(&g_perMonitorXaml, 0) == 0)
-			return;
-		Dispatch(true);
-		EnumWindows(RefreshTaskbarClock, 0);
+		return EnumWindows(SendUpdate, reinterpret_cast<LPARAM>(&result))
+			&& result.Complete(restore);
 	}
 
 	void Tick()
 	{
 		SharedSnapshot snapshot = {};
 		if (!ReadSharedSnapshot(snapshot))
-		{
-			RestoreXaml();
 			return;
+
+		bool allCustom = AllCustom(snapshot.monitors, snapshot.monitorCount);
+		if (policy.CanTry(allCustom, GetTickCount64()) && ResolveSymbols())
+		{
+			if (InterlockedExchange(&g_perMonitorXaml, 1) == 0)
+				EnumWindows(RefreshTaskbarClock, 0);
+			bool success = Dispatch(false);
+			if (!policy.ShouldFallback(allCustom, success, GetTickCount64()))
+				return;
 		}
 
-		// 任务栏只在整分左右格式化一次，钩子无法做到秒级刷新与即时生效；符号可用时直接改原生 TextBlock。
-		bool ready = GetTickCount64() >= retryAt && ResolveSymbols();
-		if (!ready)
-		{
-			RestoreXaml();
-			EnumWindows(RefreshTaskbarClock, 0); // 自定义秒数按秒更新，系统显示秒开关始终由 Windows 控制。
-			return;
-		}
-
-		InterlockedExchange(&applied, 0);
-		if (InterlockedExchange(&g_perMonitorXaml, 1) == 0)
+		// 单屏无响应时继续重试恢复，不能因此阻止其他屏幕使用全局回退。
+		if (g_perMonitorXaml || restorePending)
+			restorePending = !Dispatch(true);
+		bool changed = InterlockedExchange(&g_perMonitorXaml, 0) != 0;
+		if (allCustom || changed)
 			EnumWindows(RefreshTaskbarClock, 0);
-		Dispatch(false);
-		if (applied != 0)
-		{
-			misses = 0;
-			return;
-		}
-		if (++misses < XAML_MAX_MISSES)
-			return;
-		misses = 0;
-		retryAt = GetTickCount64() + XAML_RETRY_DELAY;
-		RestoreXaml();
-		EnumWindows(RefreshTaskbarClock, 0);
 	}
 
 	void Stop()

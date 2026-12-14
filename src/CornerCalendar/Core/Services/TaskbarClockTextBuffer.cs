@@ -5,7 +5,7 @@ using System.Text;
 namespace CornerCalendar.Core.Services;
 
 /// <summary>
-/// 往共享内存写入任务栏时钟的文本与样式；注入 explorer 的 ClockTap.dll 以 250ms 周期读取。
+/// 往共享内存写入任务栏时钟的文本与样式；由 ClockTap.dll 按显示路径读取。
 /// </summary>
 /// <remarks>
 /// 写指针协议：写入前把 <c>version</c> 置为奇数，写完置为偶数；读取端发现前后版本不一致就跳过本次。
@@ -163,24 +163,33 @@ public sealed class TaskbarClockTextBuffer : IDisposable
         Helpers.ErrorLog.Write("创建任务栏时钟共享内存", "旧版映射已释放，已按当前布局重新创建共享内存。");
     }
 
-    /// <summary>写入两行文本。</summary>
-    public void Publish(TaskbarClockLines lines)
+    /// <summary>
+    /// 同一次发布写入当前文本和整分回退文本。
+    /// </summary>
+    public void Publish(TaskbarClockLines current, TaskbarClockLines fallback)
     {
         if (!EnsureCreated())
             return;
 
-        TaskbarClockLines sanitized = lines.Sanitize();
+        TaskbarClockLines lines = current.Sanitize();
+        TaskbarClockLines hook = current == fallback ? lines : fallback.Sanitize();
         lock (_sync)
         {
             if (_view == null)
                 return;
 
             BeginWrite();
-            WriteString(ClockTapLayout.TimeLineOffset, sanitized.TimeLine, ClockTapLayout.LineCapacity);
-            // 原生时钟把空字符串视为回退系统日期，单行模板用空格留空第二行。
-            WriteString(ClockTapLayout.DateLineOffset, sanitized.DateLine.Length == 0 ? " " : sanitized.DateLine, ClockTapLayout.LineCapacity);
+            WriteLines(ClockTapLayout.TimeLineOffset, ClockTapLayout.DateLineOffset, lines);
+            WriteLines(ClockTapLayout.FallbackTimeOffset, ClockTapLayout.FallbackDateOffset, hook);
             EndWrite();
         }
+    }
+
+    private void WriteLines(int timeOffset, int dateOffset, TaskbarClockLines lines)
+    {
+        WriteString(timeOffset, lines.TimeLine, ClockTapLayout.LineCapacity);
+        // 原生时钟把空字符串视为回退系统日期，单行模板用空格留空第二行。
+        WriteString(dateOffset, lines.DateLine.Length == 0 ? " " : lines.DateLine, ClockTapLayout.LineCapacity);
     }
 
     public void SetMonitorFormats(AppSettings settings)
