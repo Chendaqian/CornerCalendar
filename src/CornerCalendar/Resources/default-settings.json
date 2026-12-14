@@ -47,5 +47,6 @@
   ],
   "HistoryMaxItems": 0,
   "HistoryMinYear": 1900,
+  "AutoCheckUpdates": true,
   "SkippedUpdateVersion": ""
 }

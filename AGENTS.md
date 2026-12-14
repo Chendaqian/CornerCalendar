@@ -10,9 +10,10 @@ CornerCalendar 是 Windows 10/11 上的任务栏日历工具。应用常驻系�
 
 | 技术 | 用途 |
 | --- | --- |
-| C# 12 / .NET 8 / WPF | 桌面应用，目标框架为 `net8.0-windows` |
+| C# 12 / .NET 8 / WPF | 桌面应用，目标框架为 `net8.0-windows10.0.17763.0` |
 | C++17 / MSVC v143 / Windows SDK / C++/WinRT | 原生 x64 任务栏时钟 DLL，输出 `ClockTap.dll` |
 | CommunityToolkit.Mvvm 8.3.0 | MVVM 基础设施 |
+| Microsoft.Toolkit.Uwp.Notifications 7.1.3 | Windows 通知中心更新提醒 |
 | Hardcodet.NotifyIcon.Wpf 2.0.1 | 系统托盘图标 |
 | Ical.Net 4.3.1 | ICS 订阅解析 |
 | Win32 / UI Automation / WPF interop | 显示器识别、原生时钟定位、点击接管和弹窗定位 |
@@ -85,7 +86,7 @@ dotnet test src\CornerCalendar.sln -c Release --no-build
 
 解决方案的 x64 配置先构建 `TaskbarClockHook`；`CornerCalendar.csproj` 的 `IncludeClockTap` 目标把 DLL 复制到应用输出。不要用 `dotnet msbuild` 代替 VS MSBuild 构建 C++ 项目。
 
-开发运行路径为 `src\CornerCalendar\bin\Debug\net8.0-windows\win-x64\CornerCalendar.exe`。构建需要覆盖正在运行的应用或已注入的 DLL 时，先通过 `--command=exit` 正常退出，并确认文件已释放。
+开发运行路径为 `src\CornerCalendar\bin\Debug\net8.0-windows10.0.17763.0\win-x64\CornerCalendar.exe`。构建需要覆盖正在运行的应用或已注入的 DLL 时，先通过 `--command=exit` 正常退出，并确认文件已释放。
 
 ## 验证范围
 
@@ -117,6 +118,7 @@ dotnet test src\CornerCalendar.sln -c Release --no-build
 - `App.xaml.cs` 是组合根，负责托盘跑者、天气后台刷新、窗口生命周期和异常记录。
 - `AppSettings.Current` 是设置单例，`AppSettings.Load()` 返回同一实例。保存路径为 `%LOCALAPPDATA%\CornerCalendar\settings.json`，通过临时文件替换保存，不引入另一套设置实例或路径。
 - 首次启动与恢复默认共用 `Resources/default-settings.json` 和 `AppSettings.CreateDefaults()`。新增设置同步处理默认配置、加载、保存与恢复默认；保留未连接显示器的已保存选择，恢复默认时清除旧的逐屏例外。
+- `AutoCheckUpdates` 默认开启，在关于页设置；保存后立即应用，关闭时取消等待和进行中的自动请求，手动检查独立。自动检查在启动或重新开启 30 秒后执行一次。点击通过协议激活直接打开对应 Release 页面；不使用托盘气泡。固定通知标签避免堆积，跳过版本时清除对应提醒，正常退出保留通知。
 - `SettingsWindow` 使用左侧分类导航。任务栏时间入口位于“常规”。
 - 点击日期格由 `MonthCalendar.DateClicked` 通知主面板，`EventDetailWindow` 显示当天详情，不恢复悬浮自动打开详情的行为。
 - 颜色与字号优先使用 `Themes/Light.xaml`、`Dark.xaml` 和 `FontSizes.xaml` 资源键。

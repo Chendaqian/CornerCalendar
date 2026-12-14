@@ -2,11 +2,8 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.17763.0</TargetFramework>
     <UseWPF>true</UseWPF>
-    <!-- 需要安装 Windows 10 SDK 后取消注释以下行以启用真实日历 API -->
-    <!-- <UseWinRT>true</UseWinRT> -->
-    <!-- <WindowsPackageType>None</WindowsPackageType> -->
     <RootNamespace>CornerCalendar</RootNamespace>
     <AssemblyName>CornerCalendar</AssemblyName>
     <Nullable>enable</Nullable>
@@ -49,14 +46,13 @@
   <ItemGroup>
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.0" />
+    <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
     <PackageReference Include="Ical.Net" Version="4.3.1" />
     <!-- MIT: 和风天气 JWT 使用 Ed25519（EdDSA）签名，.NET 8 没有内置 Ed25519。 -->
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.3.1" />
     <!-- MIT: https://github.com/6tail/lunar-csharp；提供按日期计算的黄历宜忌。 -->
     <PackageReference Include="lunar-csharp" Version="1.6.8" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />
-    <!-- 需要安装 Windows 10 SDK 后取消注释以下行 -->
-    <!-- <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.1.1" /> -->
   </ItemGroup>
 
   <!-- ISSUES #17：单元测试访问 internal 成员 -->

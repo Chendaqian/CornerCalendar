@@ -154,6 +154,8 @@ public class AppSettings
     // 历史资料最早年份，0 表示不限
     public int HistoryMinYear { get; set; } = 1900;
 
+    public bool AutoCheckUpdates { get; set; } = true;
+
     // 用户选择跳过的最新版本标签（如 v1.4.1）；该版本不再自动提醒，出现更新的版本后恢复提醒
     public string SkippedUpdateVersion { get; set; } = "";
 

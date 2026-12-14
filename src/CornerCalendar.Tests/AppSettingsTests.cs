@@ -8,6 +8,28 @@ namespace CornerCalendar.Tests;
 
 public class AppSettingsTests
 {
+    [Fact]
+    public void 旧配置和出厂配置默认开启自动更新检查()
+    {
+        AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonOptions)!;
+
+        Assert.True(legacy.AutoCheckUpdates);
+        Assert.True(AppSettings.CreateDefaults().AutoCheckUpdates);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 自动更新开关保存后保留且不改变跳过版本(bool enabled)
+    {
+        AppSettings settings = new() { AutoCheckUpdates = enabled, SkippedUpdateVersion = "v1.5.0" };
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+
+        AppSettings restored = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)!;
+
+        Assert.Equal(enabled, restored.AutoCheckUpdates);
+        Assert.Equal("v1.5.0", restored.SkippedUpdateVersion);
+    }
     [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]

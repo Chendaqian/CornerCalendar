@@ -142,6 +142,7 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void LoadSettings()
     {
+        AutoCheckUpdatesToggle.IsChecked = _settings.AutoCheckUpdates;
         // #1 颜色主题
         ThemeComboBox.SelectedIndex = (int)_settings.ThemeMode;
 
@@ -1294,10 +1295,13 @@ public partial class SettingsWindow : Window
         {
             // 手动检查不受“跳过此版本”影响，被跳过的版本仍可在这里看到。
             UpdateInfo? update = await UpdateCheckService.CheckAsync(CancellationToken.None);
+            if (!IsVisible)
+                return;
+
             if (update == null)
             {
                 UpdateStatusText.Text = "检查更新失败，请检查网络连接。";
-                MessageBox.Show("检查更新失败：接口返回内容中没有版本标签。", "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowUpdatePrompt("检查更新失败", "未能获取最新版本信息，请稍后重试。");
                 return;
             }
 
@@ -1307,7 +1311,7 @@ public partial class SettingsWindow : Window
             if (!UpdateCheckService.IsNewer(latestTag, currentVersion))
             {
                 UpdateStatusText.Text = $"当前版本 v{currentVersion} 已是最新版本。";
-                MessageBox.Show(UpdateStatusText.Text, "检查更新", MessageBoxButton.OK, MessageBoxImage.Information);
+                ShowUpdatePrompt("已是最新版本", UpdateStatusText.Text);
             }
             else
             {
@@ -1317,8 +1321,10 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            ErrorLog.Write("CheckForUpdates", ex);
             UpdateStatusText.Text = "检查更新失败，请检查网络连接。";
-            MessageBox.Show($"检查更新失败：{ex.Message}", "检查更新", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (IsVisible)
+                ShowUpdatePrompt("检查更新失败", "暂时无法获取最新版本，请检查网络连接后重试。也可以通过关于页的链接打开 GitHub Releases。");
         }
         finally
         {
@@ -1326,21 +1332,18 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private static void ShowReleasePrompt(string latestTag, string releaseUrl)
+    private bool? ShowUpdatePrompt(string title, string message, bool canOpenRelease = false)
     {
-        MessageBoxResult result = MessageBox.Show(
-            $"发现新版本 {latestTag}。\n\nRelease 页面：\n{releaseUrl}\n\n是否打开 Release 页面？",
-            "发现新版本",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Information);
-        if (result == MessageBoxResult.Yes)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(releaseUrl) { UseShellExecute = true });
-            }
-            catch { }
-        }
+        UpdatePromptWindow prompt = new(title, message, canOpenRelease) { Owner = this };
+
+        return prompt.ShowDialog();
+    }
+
+    private void ShowReleasePrompt(string latestTag, string releaseUrl)
+    {
+        if (ShowUpdatePrompt("发现新版本",
+            $"当前版本 v{UpdateCheckService.CurrentVersion}\n最新版本 {latestTag}\n\n打开 GitHub Releases 查看更新内容并下载新版本。", true) == true)
+            OpenExternalUrl(releaseUrl);
     }
 
     private void RefreshWeatherLocationList()
@@ -1695,8 +1698,13 @@ public partial class SettingsWindow : Window
             _settings.RunnerName = _selectedRunnerCard.Runner.Name;
         _settings.ShowRunnerInTray = _showRunnerInTray;
 
+        bool autoCheckUpdatesChanged = _settings.AutoCheckUpdates != (AutoCheckUpdatesToggle.IsChecked == true);
+        _settings.AutoCheckUpdates = AutoCheckUpdatesToggle.IsChecked == true;
+
         // 持久化
         _settings.Save();
+        if (autoCheckUpdatesChanged)
+            App.ApplyUpdateCheckSettings();
         App.ApplyRunnerSettings();
         App.ApplyTaskbarClockSettings();
         App.RefreshCalendarSettings();
@@ -1725,6 +1733,7 @@ public partial class SettingsWindow : Window
         PopupOpenDurationBox.Text = defaults.PopupOpenAnimationMilliseconds.ToString();
         PopupCloseDurationBox.Text = defaults.PopupCloseAnimationMilliseconds.ToString();
         AutoStartupCheckBox.IsChecked = defaults.AutoStartup;
+        AutoCheckUpdatesToggle.IsChecked = defaults.AutoCheckUpdates;
         SetIcsUrlItems(defaults.IcsUrls, defaults.IcsAliases);
         IcsRefreshCombo.SelectedIndex = Array.IndexOf(IcsRefreshValues, defaults.IcsRefreshMinutes);
         SenScheduleEnabledCheckBox.IsChecked = defaults.SenScheduleEnabled;

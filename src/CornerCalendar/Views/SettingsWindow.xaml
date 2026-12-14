@@ -8,7 +8,6 @@
         AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="True"
-        Topmost="True"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize">
 
@@ -1119,6 +1118,12 @@
                                    FontSize="{DynamicResource FontSizeBody}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap" Margin="0,0,0,14" />
+                        <ToggleButton x:Name="AutoCheckUpdatesToggle" Content="自动检查更新"
+                                      Style="{StaticResource SwitchStyle}" Margin="0,0,0,6" />
+                        <TextBlock Text="开启后，启动 30 秒后自动检查一次。关闭不影响手动检查。"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,0,0,16" />
                         <TextBlock FontSize="{DynamicResource FontSizeBody}"
                                    Margin="0,0,0,16">
                             <Run Text="Release 页面："
@@ -1164,7 +1169,7 @@
                         <TextBlock Text="开源库"
                                    FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <TextBlock Text="CommunityToolkit.Mvvm 8.3.0&#10;Hardcodet.NotifyIcon.Wpf 2.0.1&#10;Ical.Net 4.3.1&#10;lunar-csharp 1.6.8&#10;YamlDotNet 18.1.0"
+                        <TextBlock Text="CommunityToolkit.Mvvm 8.3.0&#10;Hardcodet.NotifyIcon.Wpf 2.0.1&#10;Microsoft.Toolkit.Uwp.Notifications 7.1.3&#10;Ical.Net 4.3.1&#10;lunar-csharp 1.6.8&#10;YamlDotNet 18.1.0"
                                    FontSize="{DynamicResource FontSizeBody}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"

@@ -29,13 +29,14 @@ CornerCalendar is a Windows calendar utility that replaces the taskbar calendar 
 - Click a date to open a separate detail window showing lunar information, holidays, and that day's schedules.
 - Optional weather summary at the top of the calendar, with IP-based automatic location or manually configured cities. Multiple cities can be switched from the main panel. Weather is prefetched in the background, cached locally, and refreshed at a configurable 30/60/120/240-minute interval (120 minutes by default).
 - Animated tray runner inspired by [RunCat365](https://github.com/runcat-dev/RunCat365) with 40 bundled runners from [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/): animation speed follows CPU load, dark themes are recolored automatically, and a settings tab previews and selects runners.
+- Automatic GitHub Release checks with Windows notification center reminders; click a notification to open its release page, or skip that version from the tray menu. The About page includes an automatic-check switch (on by default, checks once 30 seconds after startup) and manual checks.
 - Tray context menu, startup option, light/dark/follow-system themes, configurable font size, and settings/about/update pages.
 - Custom taskbar time is enabled on all displays by default. In Settings → General, choose custom time, Windows time, or hidden time for each display. Templates support spaces, line breaks, weekdays, and lunar dates. Windows controls its own clock format and seconds; exiting restores native clocks.
 - No taskbar overlay windows or system file changes. On Windows 11, per-display settings require an initial download of Microsoft public symbols, cached for offline use. Windows updates may require a new download.
 
 ## Requirements
 
-- Windows 10 or Windows 11.
+- Windows 10 version 1809 or later, or Windows 11.
 - .NET 8 SDK for development.
 - The self-contained release does not require a separate .NET runtime.
 - Network access is required for fresh ChinaCalendar, user ICS, geocoding, and weather data. Cached ICS and weather data can be used while offline.
@@ -59,7 +60,7 @@ dotnet test src\CornerCalendar.sln
 Run the debug build with:
 
 ```powershell
-.\src\CornerCalendar\bin\Debug\net8.0-windows\win-x64\CornerCalendar.exe
+.\src\CornerCalendar\bin\Debug\net8.0-windows10.0.17763.0\win-x64\CornerCalendar.exe
 ```
 
 Create both release variants with:

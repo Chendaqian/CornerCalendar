@@ -29,6 +29,7 @@ CornerCalendar 是一款 Windows 日历小工具，用紧凑的月历面板替�
 - 点击日期打开独立详情窗口，展示农历、节日、节气、休班状态和当天日程。
 - 主窗口顶部显示天气摘要，可在设置中选择 Open-Meteo 或和风天气数据源，支持公网 IP 自动定位或手动设置城市；设置多个城市后可以在主窗口切换。和风天气使用 Ed25519 JWT 接入，需要填写开发者 ID、项目 ID、凭据 ID 和私钥。天气会在后台预加载、本地缓存，并按设置的 30/60/120/240 分钟间隔刷新，默认 120 分钟。
 - 托盘跑者动画参考 [RunCat365](https://github.com/runcat-dev/RunCat365)，内置 40 个来自 [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/) 的跑者：帧速随 CPU 负载动态变化，深色主题自动反白，设置窗口可预览并选择跑者。
+- 启动后自动检查 GitHub 最新版本，通过 Windows 通知中心提醒；点击通知打开对应 Release 页面，托盘菜单可跳过当前版本。关于页可开启或关闭自动检查（默认开启，启动 30 秒后检查一次），也支持手动检查更新。
 - 支持托盘右键菜单、开机自启动、浅色/深色/跟随系统主题、字号设置、设置/关于/更新页面。
 - 任务栏时间默认在全部显示器使用自定义格式；也可在“设置 → 常规”逐屏选择自定义、系统时间或隐藏。支持空格、换行、星期和农历。系统时间格式与秒数由 Windows 控制，退出后恢复原生时钟。
 - 不创建任务栏覆盖窗口，也不修改系统文件。Windows 11 首次启用按屏设置时需要联网获取微软公开符号，之后可离线使用；Windows 更新后可能需要重新获取。
@@ -36,7 +37,7 @@ CornerCalendar 是一款 Windows 日历小工具，用紧凑的月历面板替�
 
 ## 运行要求
 
-- Windows 10 或 Windows 11。
+- Windows 10 1809 及以上或 Windows 11。
 - 从源码构建需要 .NET 8 SDK。
 - 自包含版本已包含 .NET 运行时，不需要额外安装运行时。
 - 获取最新中国日历、用户 ICS、地理编码和天气数据需要网络；断网时可以使用已缓存的 ICS 和天气数据。
@@ -60,7 +61,7 @@ dotnet test src\CornerCalendar.sln
 运行调试版本：
 
 ```powershell
-.\src\CornerCalendar\bin\Debug\net8.0-windows\win-x64\CornerCalendar.exe
+.\src\CornerCalendar\bin\Debug\net8.0-windows10.0.17763.0\win-x64\CornerCalendar.exe
 ```
 
 生成两个发布版本：

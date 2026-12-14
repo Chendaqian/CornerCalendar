@@ -27,6 +27,7 @@ public partial class App : Application
     private CancellationTokenSource? _weatherRefreshCts;
     private CancellationTokenSource? _senOnlineCts;
     private DispatcherTimer? _updateCheckTimer;
+    private CancellationTokenSource? _updateCheckCts;
     private UpdateInfo? _pendingUpdate;
     private CancellationTokenSource? _commandServerCts;
     private TaskbarClockService? _taskbarClockService;
@@ -62,9 +63,6 @@ public partial class App : Application
 
         // 左键点击弹出日历
         _trayIcon.TrayLeftMouseDown += (s, args) => TogglePopup();
-
-        // 点击“发现新版本”的系统通知时打开下载页面
-        _trayIcon.TrayBalloonTipClicked += (s, args) => OpenPendingUpdatePage();
 
         // 接管任务栏时钟左键点击：点击时钟展开/收起日历面板（不创建覆盖窗口）
         StartTaskbarClockService();
@@ -287,7 +285,7 @@ public partial class App : Application
         restartItem.Click += (s, args) => RestartApplication();
         menu.Items.Add(restartItem);
 
-        // 仅在检查到尚未处理的新版本时显示；系统通知本身放不下“跳过”按钮，由这里提供入口
+        // 检查到新版本后，在托盘菜单提供“跳过”入口。
         if (_pendingUpdate != null)
         {
             MenuItem skipUpdateItem = new()
@@ -598,6 +596,9 @@ public partial class App : Application
     /// </summary>
     private void StartUpdateCheck()
     {
+        if (!AppSettings.Current.AutoCheckUpdates)
+            return;
+
         _updateCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _updateCheckTimer.Tick += OnUpdateCheckTimerTick;
         _updateCheckTimer.Start();
@@ -606,11 +607,21 @@ public partial class App : Application
     private void OnUpdateCheckTimerTick(object? sender, EventArgs e)
     {
         StopUpdateCheck();
-        _ = CheckForUpdateAsync();
+        if (!AppSettings.Current.AutoCheckUpdates)
+            return;
+
+        _updateCheckCts = new CancellationTokenSource();
+        _ = CheckForUpdateAsync(_updateCheckCts.Token);
     }
 
     private void StopUpdateCheck()
     {
+        if (_updateCheckCts != null)
+        {
+            _updateCheckCts.Cancel();
+            _updateCheckCts.Dispose();
+            _updateCheckCts = null;
+        }
         if (_updateCheckTimer == null)
             return;
 
@@ -619,17 +630,29 @@ public partial class App : Application
         _updateCheckTimer = null;
     }
 
-    private async Task CheckForUpdateAsync()
+    public static void ApplyUpdateCheckSettings()
+    {
+        if (Current is not App app)
+            return;
+
+        app.StopUpdateCheck();
+        app.StartUpdateCheck();
+    }
+
+    private async Task CheckForUpdateAsync(CancellationToken cancellationToken)
     {
         try
         {
-            UpdateInfo? update = await UpdateCheckService.CheckAsync(CancellationToken.None);
-            if (update == null)
+            UpdateInfo? update = await UpdateCheckService.CheckAsync(cancellationToken);
+            if (update == null || cancellationToken.IsCancellationRequested || !AppSettings.Current.AutoCheckUpdates)
                 return;
 
             AppSettings settings = AppSettings.Current;
             if (UpdateCheckService.ShouldNotify(update.Tag, UpdateCheckService.CurrentVersion, settings.SkippedUpdateVersion))
                 ShowUpdateNotification(update);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
@@ -643,10 +666,7 @@ public partial class App : Application
         {
             _pendingUpdate = update;
             _trayIcon!.ContextMenu = CreateContextMenu();
-            _trayIcon.ShowBalloonTip(
-                "发现新版本",
-                $"CornerCalendar 有新版本 {update.Tag}，点击打开下载页面。",
-                BalloonIcon.Info);
+            UpdateNotificationService.Show(update);
         }
         catch (Exception ex)
         {
@@ -662,23 +682,16 @@ public partial class App : Application
         AppSettings settings = AppSettings.Current;
         settings.SkippedUpdateVersion = _pendingUpdate.Tag;
         settings.Save();
-        _pendingUpdate = null;
-        _trayIcon!.ContextMenu = CreateContextMenu();
-    }
-
-    private void OpenPendingUpdatePage()
-    {
-        if (_pendingUpdate == null)
-            return;
-
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_pendingUpdate.ReleaseUrl) { UseShellExecute = true });
+            UpdateNotificationService.Clear();
         }
         catch (Exception ex)
         {
-            ErrorLog.Write("OpenPendingUpdatePage", ex);
+            ErrorLog.Write("ClearUpdateNotification", ex);
         }
+        _pendingUpdate = null;
+        _trayIcon!.ContextMenu = CreateContextMenu();
     }
 
     protected override void OnExit(ExitEventArgs e)
