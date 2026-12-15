@@ -32,7 +32,7 @@ public sealed class TaskbarClockClickEventArgs : EventArgs
 /// 命中时钟区域时吞掉这次点击，系统日历面板因此不会弹出，改为由应用处理；
 /// 其余鼠标事件原样放行，右键菜单和通知中心行为保持不变。
 /// 检查坐标和实际命中窗口：不注入 explorer、不创建任何覆盖窗口。
-/// 回调运行在安装钩子的 UI 线程上，因此事件必须异步派发，避免阻塞系统钩子。
+/// 钩子独占消息循环，只有命中时钟的点击才异步派发到 UI 线程。
 /// </remarks>
 public sealed class TaskbarClockClickInterceptor : IDisposable
 {
@@ -41,73 +41,108 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
     private const int WmLeftButtonUp = 0x0202;
     private const int WmLeftButtonDoubleClick = 0x0203;
 
-    private static readonly object HookSync = new();
-
-    // 低级鼠标钩子是静态回调，需要静态字段找回当前实例
-    private static TaskbarClockClickInterceptor? _active;
-
-    private static LowLevelMouseProc? _hookProc;
-
+    private readonly object _hookSync = new();
+    private readonly LowLevelMouseProc _hookProc;
     private readonly Dispatcher _dispatcher;
-    private IntPtr _hookHandle;
+    private volatile Dispatcher? _hookDispatcher;
+    private volatile bool _enabled = true;
     private bool _swallowNextUp;
 
     public TaskbarClockClickInterceptor()
     {
         _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+        _hookProc = HookCallback;
     }
 
     /// <summary>点击任务栏时钟（已被吞掉，系统不会再弹日历面板）。</summary>
     public event EventHandler<TaskbarClockClickEventArgs>? ClockClicked;
 
     /// <summary>是否启用拦截。关闭时卸载钩子，开机/切换设置时再安装。</summary>
-    public bool Enabled { get; set; } = true;
+    public bool Enabled
+    {
+        get => _enabled;
+        set => _enabled = value;
+    }
 
-    public bool IsHooked => Volatile.Read(ref _hookHandle) != IntPtr.Zero;
+    public bool IsHooked => _hookDispatcher != null;
+
+    internal int InstallError { get; private set; }
 
     public bool Start()
     {
-        lock (HookSync)
+        lock (_hookSync)
         {
-            if (_hookHandle != IntPtr.Zero)
+            if (IsHooked)
                 return true;
 
-            _hookProc ??= HookCallback;
-            _active = this;
-            _hookHandle = SetWindowsHookExW(WhMouseLl, _hookProc, GetModuleHandleW(null), 0);
-            if (_hookHandle == IntPtr.Zero)
+            TaskCompletionSource<bool> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Thread thread = new(() => RunHook(ready))
             {
-                _active = null;
-                Debug.WriteLine($"CornerCalendar: 安装鼠标钩子失败: {Marshal.GetLastWin32Error()}");
-                return false;
+                IsBackground = true,
+                Name = "CornerCalendar.ClockClick"
+            };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+
+            return ready.Task.GetAwaiter().GetResult();
+        }
+    }
+
+    private void RunHook(TaskCompletionSource<bool> ready)
+    {
+        IntPtr hook = IntPtr.Zero;
+        try
+        {
+            // Windows 将每次鼠标移动同步送到安装线程，不能让它等待主窗口初始化或定时任务。
+            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+            hook = SetWindowsHookExW(WhMouseLl, _hookProc, GetModuleHandleW(null), 0);
+            if (hook == IntPtr.Zero)
+            {
+                InstallError = Marshal.GetLastWin32Error();
+                dispatcher.InvokeShutdown();
+                ready.SetResult(false);
+                return;
             }
 
-            return true;
+            InstallError = 0;
+            _hookDispatcher = dispatcher;
+            ready.SetResult(true);
+            Dispatcher.Run();
+        }
+        catch (Exception ex)
+        {
+            if (!ready.TrySetException(ex))
+                ErrorLog.Write("任务栏时钟鼠标钩子", ex);
+        }
+        finally
+        {
+            if (hook != IntPtr.Zero)
+            {
+                _ = UnhookWindowsHookEx(hook);
+                _swallowNextUp = false;
+                _hookDispatcher = null;
+            }
         }
     }
 
     public void Stop()
     {
-        lock (HookSync)
+        lock (_hookSync)
         {
-            _swallowNextUp = false;
-            if (ReferenceEquals(_active, this))
-                _active = null;
+            Dispatcher? dispatcher = _hookDispatcher;
+            if (dispatcher == null)
+                return;
 
-            if (_hookHandle != IntPtr.Zero)
-            {
-                _ = UnhookWindowsHookEx(_hookHandle);
-                _hookHandle = IntPtr.Zero;
-            }
+            dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
+            dispatcher.Thread.Join();
         }
     }
 
     public void Dispose() => Stop();
 
-    private static IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
-        TaskbarClockClickInterceptor? interceptor = _active;
-        if (nCode < 0 || interceptor == null || !interceptor.Enabled)
+        if (nCode < 0 || !Enabled)
             return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
 
         int message = (int)wParam;
@@ -118,10 +153,10 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
         {
             if (message == WmLeftButtonDown)
             {
-                if (interceptor.TryHandleClockDown(lParam))
+                if (TryHandleClockDown(lParam))
                     return new IntPtr(1);
             }
-            else if (interceptor.TryHandleSwallowedUp(message))
+            else if (TryHandleSwallowedUp(message))
             {
                 return new IntPtr(1);
             }
@@ -174,14 +209,15 @@ public sealed class TaskbarClockClickInterceptor : IDisposable
 
     private void RaiseClockClicked(int x, int y, nint monitorHandle)
     {
-        EventHandler<TaskbarClockClickEventArgs>? handler = ClockClicked;
-        if (handler == null)
-            return;
-
+        Dispatcher? source = _hookDispatcher;
         TaskbarClockClickEventArgs args = new(x, y, monitorHandle);
         _dispatcher.BeginInvoke(
             DispatcherPriority.Input,
-            new Action(() => handler(this, args)));
+            new Action(() =>
+            {
+                if (Enabled && source != null && source == _hookDispatcher)
+                    ClockClicked?.Invoke(this, args);
+            }));
     }
 
     [StructLayout(LayoutKind.Sequential)]

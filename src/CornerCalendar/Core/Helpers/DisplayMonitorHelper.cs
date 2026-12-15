@@ -1,3 +1,4 @@
+using CornerCalendar.Core.Services;
 using System.Runtime.InteropServices;
 
 namespace CornerCalendar.Core.Helpers;
@@ -6,21 +7,17 @@ public sealed record DisplayMonitor(string Id, string DeviceName, string Name, b
 
 internal static class DisplayMonitorHelper
 {
-    private static Dictionary<nint, string> _monitorIds = new(4);
+    // 发布只读快照，鼠标钩子不必等待设置保存时的文件锁。
+    private static HashSet<nint> _hiddenClocks = new(4);
 
-    public static bool IsClockHidden(nint monitor)
-    {
-        Dictionary<nint, string> ids = Volatile.Read(ref _monitorIds);
-
-        return ids.TryGetValue(monitor, out string? id)
-            && Core.Services.AppSettings.Current.GetClockMode(id) == Core.Services.TaskbarClockMonitorMode.Hidden;
-    }
+    public static bool IsClockHidden(nint monitor) => Volatile.Read(ref _hiddenClocks).Contains(monitor);
 
     public static IReadOnlyList<DisplayMonitor> GetDisplays()
     {
         using TaskbarClockHelper.PerMonitorDpiScope scope = TaskbarClockHelper.PerMonitorDpiScope.Enter();
         List<DisplayMonitor> monitors = new(4);
-        Dictionary<nint, string> ids = new(4);
+        AppSettings settings = AppSettings.Current;
+        HashSet<nint> hiddenClocks = new(4);
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data) =>
         {
             MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -33,11 +30,12 @@ internal static class DisplayMonitorHelper
             string name = found && !string.IsNullOrWhiteSpace(device.DeviceString) ? device.DeviceString : info.DeviceName;
             monitors.Add(new DisplayMonitor(id, info.DeviceName, name, (info.Flags & 1) != 0,
                 info.Right - info.Left, info.Bottom - info.Top));
-            ids[monitor] = id;
+            if (settings.GetClockMode(id) == TaskbarClockMonitorMode.Hidden)
+                hiddenClocks.Add(monitor);
             return true;
         }, IntPtr.Zero);
 
-        Volatile.Write(ref _monitorIds, ids);
+        Volatile.Write(ref _hiddenClocks, hiddenClocks);
 
         return monitors;
     }

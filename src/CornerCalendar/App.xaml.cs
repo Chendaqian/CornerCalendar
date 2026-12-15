@@ -127,11 +127,17 @@ public partial class App : Application
             if (app._settingsWindow != null && app._settingsWindow.IsVisible)
             {
                 // 已打开则激活
+                app.PositionSettingsWindow();
                 app._settingsWindow.Activate();
                 return;
             }
 
             app._settingsWindow = new SettingsWindow();
+            if (app._popup != null)
+            {
+                app._settingsWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+                app._settingsWindow.Loaded += (_, _) => app.PositionSettingsWindow();
+            }
             app._settingsWindow.Closed += (_, _) => app._settingsWindow = null;
             app._settingsWindow.Show();
             app._settingsWindow.Activate();
@@ -142,6 +148,12 @@ public partial class App : Application
             MessageBox.Show("错误已写入 %LOCALAPPDATA%\\CornerCalendar\\error.log", "CornerCalendar 错误",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void PositionSettingsWindow()
+    {
+        if (_settingsWindow != null && _popup != null)
+            WindowPositionHelper.PositionToLeft(_settingsWindow, _popup, 20);
     }
 
     private void OpenSettings()

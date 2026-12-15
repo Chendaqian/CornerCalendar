@@ -1,7 +1,6 @@
 using CornerCalendar.Core.Helpers;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
 namespace CornerCalendar.Core.Services;
@@ -80,11 +79,11 @@ public sealed class TaskbarClockService : IDisposable
             return;
 
         _buffer ??= new TaskbarClockTextBuffer();
-        // 旧段释放后重建的共享内存只有默认值，必须重新应用接管开关与逐屏模式。
+        // 首次创建由下方统一应用设置，仅在后续重建时通过事件重新应用。
         _buffer.MappingCreated -= OnBufferMappingCreated;
-        _buffer.MappingCreated += OnBufferMappingCreated;
         _buffer.EnsureCreated();
         _buffer.SetVisible(true);
+        _buffer.MappingCreated += OnBufferMappingCreated;
 
         if (_interceptor == null)
         {
@@ -177,6 +176,13 @@ public sealed class TaskbarClockService : IDisposable
         _clickRefreshTimer.Stop();
         _clickRefreshTimer.Tick -= OnClickRefreshTimerTick;
 
+        if (_interceptor != null)
+        {
+            _interceptor.ClockClicked -= OnInterceptorClockClicked;
+            _interceptor.Dispose();
+            _interceptor = null;
+        }
+
         // 关闭接管：原生侧收到 enabled=0 会直接返回系统原生文本
         lock (_lifecycleLock)
         {
@@ -194,13 +200,6 @@ public sealed class TaskbarClockService : IDisposable
         }
         _buffer?.Dispose();
         _buffer = null;
-
-        if (_interceptor != null)
-        {
-            _interceptor.ClockClicked -= OnInterceptorClockClicked;
-            _interceptor.Dispose();
-            _interceptor = null;
-        }
     }
 
     /// <summary>
@@ -243,7 +242,7 @@ public sealed class TaskbarClockService : IDisposable
             _lastHookFailed = true;
             ErrorLog.Write(
                 "任务栏时钟钩子安装失败",
-                new InvalidOperationException($"SetWindowsHookEx 失败，Win32Error={Marshal.GetLastWin32Error()}"));
+                new InvalidOperationException($"SetWindowsHookEx 失败，Win32Error={_interceptor.InstallError}"));
         }
     }
 
@@ -286,13 +285,6 @@ public sealed class TaskbarClockService : IDisposable
     /// </summary>
     private void EnsureInjected()
     {
-        int shellProcessId = ModuleInjector.GetShellProcessId();
-        if (shellProcessId == 0)
-            return;
-
-        if (shellProcessId == Volatile.Read(ref _injectedProcessId) && ModuleInjector.IsClockTapLoaded(shellProcessId))
-            return;
-
         // 上一次注入的远程线程仍未结束（可能卡在目标进程的 LoadLibrary），
         // 此时再发起注入只会继续堆积挂起的线程与远程缓冲区。
         if (ModuleInjector.IsInjectionPending)
@@ -308,13 +300,15 @@ public sealed class TaskbarClockService : IDisposable
             {
                 lock (_lifecycleLock)
                 {
-                    if (_disposed || !AppSettings.Current.TaskbarClockReplaceText)
+                    AppSettings settings = AppSettings.Current;
+                    if (_disposed || !settings.TaskbarClockReplaceText || settings.TaskbarClockDisplayMode == TaskbarClockDisplayMode.System)
                         return;
 
                     int processId = ModuleInjector.GetShellProcessId();
                     if (processId == 0)
                         return;
 
+                    // 枚举资源管理器模块可能耗时数百毫秒，定时检查也必须留在后台。
                     if (processId == Volatile.Read(ref _injectedProcessId) && ModuleInjector.IsClockTapLoaded(processId))
                         return;
 

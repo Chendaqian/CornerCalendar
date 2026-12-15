@@ -12,6 +12,7 @@ public static class WindowPositionHelper
 {
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+    private const uint SwpNoSize = 0x0001;
 
     private enum TaskbarEdge
     {
@@ -228,6 +229,56 @@ public static class WindowPositionHelper
         if (leftGap == maxGap)
             return TaskbarEdge.Left;
         return TaskbarEdge.Right;
+    }
+
+    /// <summary>
+    /// 按物理像素间隔将窗口放到主窗口左侧并底部对齐，空间不足时限制在同屏工作区内。
+    /// </summary>
+    public static void PositionToLeft(Window popup, Window anchor, int gap)
+    {
+        using TaskbarClockHelper.PerMonitorDpiScope scope = TaskbarClockHelper.PerMonitorDpiScope.Enter();
+        nint popupHandle = new WindowInteropHelper(popup).Handle;
+        nint anchorHandle = new WindowInteropHelper(anchor).Handle;
+        if (popupHandle == nint.Zero || anchorHandle == nint.Zero
+            || !GetWindowRect(anchorHandle, out RECT anchorRect))
+            return;
+
+        nint monitor = MonitorFromWindow(anchorHandle, 2);
+        MONITORINFO info = new() { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfo(monitor, ref info))
+            return;
+
+        double scale = GetMonitorScale(monitor);
+        double logicalWidth = double.IsFinite(popup.Width) ? popup.Width : popup.ActualWidth;
+        double logicalHeight = double.IsFinite(popup.Height) ? popup.Height : popup.ActualHeight;
+        int width = (int)Math.Ceiling(logicalWidth * scale);
+        int height = (int)Math.Ceiling(logicalHeight * scale);
+        ScreenRect bounds = GetLeftBounds(
+            new ScreenRect(anchorRect.Left, anchorRect.Top, anchorRect.Right, anchorRect.Bottom),
+            new ScreenRect(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right, info.rcWork.Bottom),
+            width, height, gap);
+        _ = SetWindowPos(popupHandle, nint.Zero, bounds.Left, bounds.Top, bounds.Width, bounds.Height,
+            SwpNoZOrder | SwpNoActivate);
+        // 跨屏时 WPF 会响应 DPI 变化并调整尺寸，按最终物理矩形再校正间距。
+        if (GetWindowRect(popupHandle, out RECT actual))
+        {
+            bounds = GetLeftBounds(
+                new ScreenRect(anchorRect.Left, anchorRect.Top, anchorRect.Right, anchorRect.Bottom),
+                new ScreenRect(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right, info.rcWork.Bottom),
+                actual.Right - actual.Left, actual.Bottom - actual.Top, gap);
+            _ = SetWindowPos(popupHandle, nint.Zero, bounds.Left, bounds.Top, 0, 0,
+                SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        }
+    }
+
+    internal static ScreenRect GetLeftBounds(ScreenRect anchor, ScreenRect workArea, int width, int height, int gap)
+    {
+        width = Math.Min(width, workArea.Width);
+        height = Math.Min(height, workArea.Height);
+        int left = Math.Clamp(anchor.Left - width - gap, workArea.Left, workArea.Right - width);
+        int top = Math.Clamp(anchor.Bottom - height, workArea.Top, workArea.Bottom - height);
+
+        return new ScreenRect(left, top, left + width, top + height);
     }
 
     public static void PositionBeside(Window popup, Window anchor)
