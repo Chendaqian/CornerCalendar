@@ -6,6 +6,8 @@
 #   - CornerCalendar-<版本>-win-x64-self-contained  自包含（含 .NET 运行时，开箱即用）
 #   - CornerCalendar-<版本>-win-x64-framework       框架依赖（需安装 .NET 8 桌面运行时）
 # 均为多文件目录、不含 PDB；上传 Release 时压缩为 zip（本地 release/ 目录只保留目录制品，不产生 zip）。
+# ZIP 文件名带版本号，包内顶层目录不带版本号（CornerCalendar-win-x64-self-contained / CornerCalendar-win-x64-framework），
+# 升级时覆盖解压到同一目录即可保持开机自启动路径有效。
 
 name: Release
 
@@ -99,8 +101,25 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $version = $env:APP_VERSION
           New-Item -ItemType Directory -Path release -Force | Out-Null
-          Compress-Archive -Path "release\CornerCalendar-v$version-win-x64-self-contained" -DestinationPath "release\CornerCalendar-v$version-win-x64-self-contained.zip"
-          Compress-Archive -Path "release\CornerCalendar-v$version-win-x64-framework" -DestinationPath "release\CornerCalendar-v$version-win-x64-framework.zip"
+          foreach ($variant in 'self-contained', 'framework') {
+            $source = "release\CornerCalendar-v$version-win-x64-$variant"
+            $archive = "release\CornerCalendar-v$version-win-x64-$variant.zip"
+            if (Test-Path -LiteralPath $archive) {
+              Remove-Item -LiteralPath $archive -Force
+            }
+            $zipRoot = "CornerCalendar-win-x64-$variant"
+            $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+            try {
+              foreach ($file in Get-ChildItem -LiteralPath $source -Recurse -File) {
+                $relativePath = [IO.Path]::GetRelativePath($source, $file.FullName).Replace('\', '/')
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                  $zip, $file.FullName, "$zipRoot/$relativePath", [IO.Compression.CompressionLevel]::Optimal)
+              }
+            }
+            finally {
+              $zip.Dispose()
+            }
+          }
 
       - name: 创建 GitHub Release
         uses: softprops/action-gh-release@v2
