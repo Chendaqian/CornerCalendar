@@ -113,10 +113,19 @@
                                MouseLeftButtonDown="OnSettingsTitleMouseLeftButtonDown" />
                 </StackPanel>
 
-                <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1" x:Name="CloseButton"
+                <Button Grid.Column="1" x:Name="CloseButton"
                         Width="32" Height="32"
                         BorderThickness="0"
                         Cursor="Hand" Click="OnCloseClick">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource PressedBrush}" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                     <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource CloseIconGeometry}" />
                 </Button>
             </Grid>

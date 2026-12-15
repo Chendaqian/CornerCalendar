@@ -268,6 +268,13 @@ public partial class App : Application
     private ContextMenu CreateContextMenu()
     {
         ContextMenu menu = new();
+        menu.Opened += (_, _) =>
+        {
+            // 托盘库会在打开前写入绝对坐标，改用当前鼠标位置，避免跨屏 DPI 换算错位。
+            menu.HorizontalOffset = 0;
+            menu.VerticalOffset = 0;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        };
 
         MenuItem settingsItem = new()
         {
