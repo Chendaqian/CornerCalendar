@@ -52,8 +52,10 @@ public static class TaskbarClockHelper
     private static readonly object Sync = new();
 
     private static TaskbarClockTarget[] _cachedTargets = [];
+    private static Dictionary<nint, AutomationElement> _cachedClockElements = new();
     private static DateTime _cachedAtUtc = DateTime.MinValue;
     private static uint _cachedExplorerPid;
+    private static int _cacheVersion;
     private static int _refreshQueued;
 
     /// <summary>
@@ -112,25 +114,47 @@ public static class TaskbarClockHelper
     /// 取全部任务栏时钟区域；缓存有效且属于同一个 explorer 实例时直接返回缓存。
     /// </summary>
     public static IReadOnlyList<TaskbarClockTarget> TryGetTargets(bool forceRefresh = false)
+        => TryGetTargets(forceRefresh, Volatile.Read(ref _cacheVersion));
+
+    private static IReadOnlyList<TaskbarClockTarget> TryGetTargets(bool forceRefresh, int cacheVersion)
     {
         uint explorerPid = GetExplorerProcessId();
+        Dictionary<nint, AutomationElement> previousElements;
+        bool sameExplorer;
 
         lock (Sync)
         {
+            if (cacheVersion != _cacheVersion)
+                return _cachedTargets;
+
+            sameExplorer = explorerPid != 0 && explorerPid == _cachedExplorerPid;
             if (!forceRefresh
                 && _cachedTargets.Length > 0
-                && explorerPid == _cachedExplorerPid
+                && sameExplorer
                 && DateTime.UtcNow - _cachedAtUtc <= CacheLifetime)
             {
                 return _cachedTargets;
             }
+
+            previousElements = _cachedClockElements;
         }
 
-        TaskbarClockTarget[] located = Locate();
+        Dictionary<nint, AutomationElement> currentElements = new();
+        TaskbarClockTarget[] located = explorerPid != 0
+            ? Locate(sameExplorer ? previousElements : null, currentElements)
+            : [];
 
         lock (Sync)
         {
+            // 查询在锁外执行。停止接管或 Explorer 重建后，丢弃已失效的结果。
+            if (!ReferenceEquals(previousElements, _cachedClockElements)
+                || explorerPid != GetExplorerProcessId())
+            {
+                return _cachedTargets;
+            }
+
             _cachedTargets = located;
+            _cachedClockElements = currentElements;
             _cachedExplorerPid = explorerPid;
             _cachedAtUtc = DateTime.UtcNow;
         }
@@ -143,6 +167,7 @@ public static class TaskbarClockHelper
     /// </summary>
     public static void RefreshInBackground()
     {
+        int cacheVersion = Volatile.Read(ref _cacheVersion);
         if (Interlocked.Exchange(ref _refreshQueued, 1) == 1)
             return;
 
@@ -150,7 +175,7 @@ public static class TaskbarClockHelper
         {
             try
             {
-                TryGetTargets(forceRefresh: true);
+                TryGetTargets(forceRefresh: true, cacheVersion);
             }
             catch (Exception ex)
             {
@@ -168,8 +193,10 @@ public static class TaskbarClockHelper
         lock (Sync)
         {
             _cachedTargets = [];
+            _cachedClockElements = new();
             _cachedExplorerPid = 0;
             _cachedAtUtc = DateTime.MinValue;
+            Interlocked.Increment(ref _cacheVersion);
         }
     }
 
@@ -209,7 +236,9 @@ public static class TaskbarClockHelper
         return LooksLikeClockText(name);
     }
 
-    private static TaskbarClockTarget[] Locate()
+    private static TaskbarClockTarget[] Locate(
+        Dictionary<nint, AutomationElement>? previousElements,
+        Dictionary<nint, AutomationElement> currentElements)
     {
         List<TaskbarClockTarget> targets = [];
 
@@ -219,7 +248,8 @@ public static class TaskbarClockHelper
             if (taskbarRect is not ScreenRect bar || bar.IsEmpty)
                 continue;
 
-            ScreenRect? bounds = LocateFromAutomation(taskbar, bar)
+            AutomationElement? previous = previousElements?.GetValueOrDefault(taskbar);
+            ScreenRect? bounds = LocateFromAutomation(taskbar, bar, previous, out AutomationElement? clockElement)
                 ?? LocateFromLegacyWindow(taskbar, bar);
             if (bounds is not ScreenRect clock || clock.IsEmpty)
                 continue;
@@ -237,6 +267,8 @@ public static class TaskbarClockHelper
             }
 
             targets.Add(new TaskbarClockTarget(clock, area, monitor) { TaskbarWindow = taskbar });
+            if (clockElement != null)
+                currentElements.Add(taskbar, clockElement);
         }
 
         return [.. targets];
@@ -283,8 +315,19 @@ public static class TaskbarClockHelper
     /// <summary>
     /// UI Automation：在该任务栏元素树里找时钟按钮，取其 BoundingRectangle（物理像素）。
     /// </summary>
-    private static ScreenRect? LocateFromAutomation(IntPtr taskbarHandle, ScreenRect taskbarRect)
+    private static ScreenRect? LocateFromAutomation(
+        IntPtr taskbarHandle,
+        ScreenRect taskbarRect,
+        AutomationElement? previous,
+        out AutomationElement? clockElement)
     {
+        clockElement = null;
+        if (previous != null && ReadClockBounds(previous, taskbarRect) is ScreenRect currentBounds)
+        {
+            clockElement = previous;
+            return currentBounds;
+        }
+
         try
         {
             AutomationElement? taskbar;
@@ -309,26 +352,10 @@ public static class TaskbarClockHelper
 
             foreach (AutomationElement candidate in candidates)
             {
-                try
+                if (ReadClockBounds(candidate, taskbarRect) is ScreenRect bounds)
                 {
-                    AutomationElement.AutomationElementInformation info = candidate.Current;
-
-                    if (!IsClockCandidate(info.ClassName, info.Name))
-                        continue;
-
-                    System.Windows.Rect rect = info.BoundingRectangle;
-                    if (rect.IsEmpty || rect.Width < 8 || rect.Height < 8)
-                        continue;
-
-                    ScreenRect bounds = ScreenRect.FromBounds(rect.X, rect.Y, rect.Width, rect.Height);
-                    if (!taskbarRect.IntersectsWith(bounds))
-                        continue;
-
+                    clockElement = candidate;
                     return bounds;
-                }
-                catch (ElementNotAvailableException)
-                {
-                    // 任务栏正在重建，跳过该元素
                 }
             }
         }
@@ -338,6 +365,28 @@ public static class TaskbarClockHelper
         }
 
         return null;
+    }
+
+    private static ScreenRect? ReadClockBounds(AutomationElement element, ScreenRect taskbarRect)
+    {
+        try
+        {
+            AutomationElement.AutomationElementInformation info = element.Current;
+            if (!IsClockCandidate(info.ClassName, info.Name))
+                return null;
+
+            System.Windows.Rect rect = info.BoundingRectangle;
+            if (rect.IsEmpty || rect.Width < 8 || rect.Height < 8)
+                return null;
+
+            ScreenRect bounds = ScreenRect.FromBounds(rect.X, rect.Y, rect.Width, rect.Height);
+
+            return taskbarRect.IntersectsWith(bounds) ? bounds : null;
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

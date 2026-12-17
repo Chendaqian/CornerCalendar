@@ -175,6 +175,7 @@ public sealed class TaskbarClockService : IDisposable
         _shellCheckTimer.Tick -= OnShellCheckTimerTick;
         _clickRefreshTimer.Stop();
         _clickRefreshTimer.Tick -= OnClickRefreshTimerTick;
+        TaskbarClockHelper.Invalidate();
 
         if (_interceptor != null)
         {
@@ -216,6 +217,7 @@ public sealed class TaskbarClockService : IDisposable
             _interceptor.Enabled = false;
             _interceptor.Stop();
             _clickRefreshTimer.Stop();
+            TaskbarClockHelper.Invalidate();
             _lastHookFailed = false;
             return;
         }

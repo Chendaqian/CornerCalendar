@@ -1196,9 +1196,9 @@
                                      Foreground="{DynamicResource TodayAccentBrush}" />
                             </Hyperlink>
                         </TextBlock>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                        <StackPanel HorizontalAlignment="Left">
                             <Button Click="OnCcByLicenseLinkClick"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Margin="0,0,12,0"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Margin="0,0,0,10"
                                     Background="Transparent" BorderThickness="0" Cursor="Hand"
                                     ToolTip="查看和风天气图标的 CC BY 4.0 许可（中文版）"
                                     AutomationProperties.Name="CC BY 4.0 许可（中文版）">
@@ -1207,7 +1207,7 @@
                                        AutomationProperties.Name="CC BY 4.0" />
                             </Button>
                             <Button Click="OnMitLicenseLinkClick"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Margin="0,0,12,0"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Margin="0,0,0,10"
                                     Background="Transparent" BorderThickness="0" Cursor="Hand"
                                     ToolTip="本项目采用 MIT 许可，点击查看"
                                     AutomationProperties.Name="查看本项目的 MIT 许可证">
@@ -1217,15 +1217,18 @@
                                        AutomationProperties.Name="MIT License" />
                             </Button>
                             <Button Click="OnAiDisclosureLinkClick"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,10"
                                     Background="Transparent" BorderThickness="0" Padding="0"
                                     Cursor="Hand" ToolTip="本项目由 AI 生成，点击查看欧盟 AI 内容标识说明"
                                     AutomationProperties.Name="查看欧盟 AI 内容标识说明">
                                 <Image x:Name="AiGeneratedIcon"
                                        Source="{DynamicResource AiGeneratedIconSource}"
-                                       Width="220" Height="70" Stretch="Uniform"
+                                       Width="172" Height="33" Stretch="Uniform"
                                        AutomationProperties.Name="完全由 AI 生成" />
                             </Button>
+                            <Image Source="{DynamicResource NoElectronIconSource}"
+                                   Height="30" HorizontalAlignment="Left" Stretch="Uniform"
+                                   AutomationProperties.Name="No Electron" />
                         </StackPanel>
                     </StackPanel>
                 </Grid>

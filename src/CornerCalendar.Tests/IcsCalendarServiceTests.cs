@@ -1,3 +1,4 @@
+using CornerCalendar.Core.Models;
 using CornerCalendar.Core.Services;
 using System.IO;
 using System.Security.Cryptography;
@@ -43,6 +44,65 @@ public class IcsCalendarServiceTests
         finally
         {
             service.Dispose();
+            File.Delete(filePath);
+            File.Delete(cachePath);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("RRULE:FREQ=DAILY;COUNT=4")]
+    [InlineData("RDATE;VALUE=DATE:20260825")]
+    [InlineData("EXDATE;VALUE=DATE:20260823")]
+    public async Task 内置日历缓存与原始解析返回相同事件(string recurrence)
+    {
+        string filePath = Path.Combine(Path.GetTempPath(), $"corner-calendar-{Guid.NewGuid():N}.ics");
+        string cachePath = GetCachePath(filePath);
+        string ics = $"""
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//CornerCalendar Tests//EN
+        BEGIN:VEVENT
+        UID:all-day@cornercalendar
+        DTSTART;VALUE=DATE:20260823
+        DTEND;VALUE=DATE:20260825
+        {recurrence}
+        SUMMARY:跨日事件
+        DESCRIPTION:事件详情
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:timed@cornercalendar
+        DTSTART:20260825T080000
+        DTEND:20260825T100000
+        SUMMARY:定时事件
+        LOCATION:会议室
+        END:VEVENT
+        END:VCALENDAR
+        """;
+
+        try
+        {
+            await File.WriteAllTextAsync(filePath, ics, Encoding.UTF8);
+            using IcsCalendarService original = new(filePath, 30, "测试日历", "#0078D4");
+            using IcsCalendarService compact = new(filePath, 30, "测试日历", "#0078D4", compactFixedEvents: true);
+            (DateTime Start, DateTime End)[] ranges =
+            [
+                (new DateTime(2026, 8, 22), new DateTime(2026, 8, 23)),
+                (new DateTime(2026, 8, 24), new DateTime(2026, 8, 25)),
+                (new DateTime(2026, 8, 25), new DateTime(2026, 8, 25, 8, 0, 0)),
+                (new DateTime(2026, 8, 25, 8, 0, 0), new DateTime(2026, 8, 25, 8, 0, 0)),
+                (new DateTime(2026, 8, 22), new DateTime(2026, 8, 29))
+            ];
+
+            foreach ((DateTime start, DateTime end) in ranges)
+            {
+                List<CalendarEvent> expected = await original.GetEventsAsync(start, end);
+                List<CalendarEvent> actual = await compact.GetEventsAsync(start, end);
+                Assert.Equal(expected, actual);
+            }
+        }
+        finally
+        {
             File.Delete(filePath);
             File.Delete(cachePath);
         }

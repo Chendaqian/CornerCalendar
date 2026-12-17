@@ -22,9 +22,11 @@ public class IcsCalendarService : ICalendarService, IDisposable
     private readonly int _refreshMinutes;
     private readonly string _calendarName;
     private readonly string _color;
+    private readonly bool _compactFixedEvents;
 
-    // 缓存原始 Calendar 对象（包含 RRULE 定义），不缓存展开后的事件
-    private Calendar? _cachedCalendar;
+    private sealed record CalendarSnapshot(Calendar? Calendar, IReadOnlyList<CornerCalendarEvent>? FixedEvents);
+
+    private volatile CalendarSnapshot? _cachedCalendar;
 
     private DateTime _lastRefreshTime = DateTime.MinValue;
     private readonly HttpClient _httpClient;
@@ -33,6 +35,11 @@ public class IcsCalendarService : ICalendarService, IDisposable
     private DateTime _localFileLastWriteTimeUtc = DateTime.MinValue;
 
     public IcsCalendarService(string icsUrl, int refreshMinutes = 30, string calendarName = "ICS 订阅", string color = "#0078D4")
+        : this(icsUrl, refreshMinutes, calendarName, color, compactFixedEvents: false)
+    {
+    }
+
+    internal IcsCalendarService(string icsUrl, int refreshMinutes, string calendarName, string color, bool compactFixedEvents)
     {
         _icsUrl = icsUrl ?? throw new ArgumentNullException(nameof(icsUrl));
         _isLocalFile = TryGetLocalFilePath(_icsUrl, out string localFilePath);
@@ -40,6 +47,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
         _refreshMinutes = refreshMinutes;
         _calendarName = calendarName;
         _color = color;
+        _compactFixedEvents = compactFixedEvents;
 
         HttpClientHandler handler = new HttpClientHandler
         {
@@ -63,13 +71,34 @@ public class IcsCalendarService : ICalendarService, IDisposable
     {
         await EnsureCacheAsync();
 
-        if (_cachedCalendar == null)
+        CalendarSnapshot? snapshot = _cachedCalendar;
+        List<CornerCalendarEvent> events;
+        if (snapshot?.FixedEvents is { } fixedEvents)
+        {
+            // 与 Ical.Net 的正时长事件查询一致：结束边界排除，同一时刻可以查跨过该时刻的事件。
+            DateTime localStart = new CalDateTime(start).AsSystemLocal;
+            DateTime localEnd = new CalDateTime(end).AsSystemLocal;
+            events = fixedEvents.Where(item => item.EndTime > localStart
+                && (item.StartTime < localEnd || localStart == localEnd && item.StartTime == localStart)).ToList();
+        }
+        else if (snapshot?.Calendar is { } calendar)
+        {
+            events = ReadOccurrences(calendar.GetOccurrences(start, end));
+        }
+        else
+        {
             return new List<CornerCalendarEvent>();
+        }
 
-        // 使用 GetOccurrences 展开重复事件（RRULE）到指定日期范围
-        HashSet<Occurrence> occurrences = _cachedCalendar.GetOccurrences(start, end);
+        // 保守去重：仅合并「全天 + 同日 + 标题包含关系」的事件，详见 DeduplicateAllDayEvents 注释
+        return DeduplicateAllDayEvents(events)
+            .OrderBy(e => e.StartTime)
+            .ToList();
+    }
 
-        List<CornerCalendarEvent> events = new List<CornerCalendarEvent>();
+    private List<CornerCalendarEvent> ReadOccurrences(HashSet<Occurrence> occurrences)
+    {
+        List<CornerCalendarEvent> events = new(occurrences.Count);
         foreach (Occurrence? occurrence in occurrences)
         {
             try
@@ -84,10 +113,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
             }
         }
 
-        // 保守去重：仅合并「全天 + 同日 + 标题包含关系」的事件，详见 DeduplicateAllDayEvents 注释
-        return DeduplicateAllDayEvents(events)
-            .OrderBy(e => e.StartTime)
-            .ToList();
+        return events;
     }
 
     public async Task ForceRefreshAsync()
@@ -185,7 +211,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
             }
 
             string icsContent = await File.ReadAllTextAsync(_localFilePath);
-            Calendar? calendar = ParseIcsContent(icsContent);
+            CalendarSnapshot? calendar = ParseIcsContent(icsContent);
             if (calendar == null)
                 throw new InvalidDataException($"本地 ICS 文件无法解析：{_localFilePath}");
 
@@ -227,7 +253,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
             {
                 // 使用文件最后写入时间作为缓存时间
                 _lastRefreshTime = File.GetLastWriteTime(_diskCachePath);
-                Debug.WriteLine($"CornerCalendar: Loaded ICS from disk cache ({_cachedCalendar.Events.Count} events, cached at {_lastRefreshTime:HH:mm:ss})");
+                Debug.WriteLine($"CornerCalendar: Loaded ICS from disk cache (cached at {_lastRefreshTime:HH:mm:ss})");
             }
         }
         catch (Exception ex)
@@ -251,7 +277,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
                 return;
 
             string icsContent = await DownloadIcsAsync();
-            Calendar? calendar = ParseIcsContent(icsContent);
+            CalendarSnapshot? calendar = ParseIcsContent(icsContent);
 
             if (calendar != null)
             {
@@ -262,14 +288,14 @@ public class IcsCalendarService : ICalendarService, IDisposable
                 try
                 {
                     await File.WriteAllTextAsync(_diskCachePath, icsContent);
-                    Debug.WriteLine($"CornerCalendar: ICS disk cache updated ({calendar.Events.Count} events)");
+                    Debug.WriteLine("CornerCalendar: ICS disk cache updated");
                 }
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"CornerCalendar: Failed to write disk cache: {ex.Message}");
                 }
 
-                Debug.WriteLine($"CornerCalendar: ICS refreshed from network ({calendar.Events.Count} events)");
+                Debug.WriteLine("CornerCalendar: ICS refreshed from network");
             }
         }
         catch (Exception ex)
@@ -290,7 +316,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
     /// </summary>
     private async Task<string> DownloadIcsAsync()
     {
-        HttpResponseMessage response = await _httpClient.GetAsync(_icsUrl);
+        using HttpResponseMessage response = await _httpClient.GetAsync(_icsUrl);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync();
     }
@@ -318,21 +344,47 @@ public class IcsCalendarService : ICalendarService, IDisposable
     }
 
     /// <summary>
-    /// 解析 ICS 文本为 Calendar 对象（保留 RRULE 等重复规则，不展开）
+    /// 解析 ICS，并将无重复规则的内置日历压缩为普通事件。
     /// </summary>
-    private Calendar? ParseIcsContent(string icsContent)
+    private CalendarSnapshot? ParseIcsContent(string icsContent)
     {
         try
         {
-            Calendar calendar = Calendar.Load(icsContent);
+            Calendar? calendar = Calendar.Load(icsContent);
+            if (calendar == null)
+                return null;
+
             Debug.WriteLine($"CornerCalendar: Parsed ICS calendar with {calendar.Events.Count} event definitions");
-            return calendar;
+            if (_compactFixedEvents && calendar.Events.All(IsFixedLocalEvent))
+            {
+                List<CornerCalendarEvent> events = ReadOccurrences(
+                    calendar.GetOccurrences<IcalEvent>(DateTime.MinValue, DateTime.MaxValue));
+
+                return new CalendarSnapshot(null, events);
+            }
+
+            return new CalendarSnapshot(calendar, null);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"CornerCalendar: Failed to parse ICS calendar: {ex.Message}");
             return null;
         }
+    }
+
+    private static bool IsFixedLocalEvent(IcalEvent item)
+    {
+        return item.DtStart is { TzId: null } start
+            && item.DtEnd is { TzId: null } end
+            && start.Value.Kind != DateTimeKind.Utc
+            && end.Value.Kind != DateTimeKind.Utc
+            && end.HasTime == start.HasTime
+            && end.Value > start.Value
+            && item.RecurrenceId == null
+            && item.RecurrenceRules.Count == 0
+            && item.RecurrenceDates.Count == 0
+            && item.ExceptionRules.Count == 0
+            && item.ExceptionDates.Count == 0;
     }
 
     /// <summary>

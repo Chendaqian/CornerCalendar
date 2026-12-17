@@ -36,10 +36,10 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
 
     public ChinaCalendarService(int refreshMinutes = 30)
     {
-        _holiday = new IcsCalendarService(HolidayUrl, refreshMinutes, HolidayCalendarName, "#D13438");
-        _festival = new IcsCalendarService(FestivalUrl, refreshMinutes, FestivalCalendarName, "#E74856");
-        _solarTerm = new IcsCalendarService(SolarTermUrl, refreshMinutes, SolarTermCalendarName, "#107C10");
-        _lunar = new IcsCalendarService(LunarUrl, refreshMinutes, LunarCalendarName, "#8764B8");
+        _holiday = new IcsCalendarService(HolidayUrl, refreshMinutes, HolidayCalendarName, "#D13438", compactFixedEvents: true);
+        _festival = new IcsCalendarService(FestivalUrl, refreshMinutes, FestivalCalendarName, "#E74856", compactFixedEvents: true);
+        _solarTerm = new IcsCalendarService(SolarTermUrl, refreshMinutes, SolarTermCalendarName, "#107C10", compactFixedEvents: true);
+        _lunar = new IcsCalendarService(LunarUrl, refreshMinutes, LunarCalendarName, "#8764B8", compactFixedEvents: true);
     }
 
     public async Task<List<CalendarEvent>> GetEventsAsync(DateTime start, DateTime end)
