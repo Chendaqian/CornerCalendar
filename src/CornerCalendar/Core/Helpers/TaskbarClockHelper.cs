@@ -56,7 +56,8 @@ public static class TaskbarClockHelper
     private static DateTime _cachedAtUtc = DateTime.MinValue;
     private static uint _cachedExplorerPid;
     private static int _cacheVersion;
-    private static int _refreshQueued;
+    private static bool _refreshQueued;
+    private static bool _refreshPending;
 
     /// <summary>
     /// 缓存寿命。必须明显长于刷新周期：刷新是异步的，寿命与周期相同会让每次刷新前后的点击落到"过期"分支而被放行。
@@ -167,12 +168,36 @@ public static class TaskbarClockHelper
     /// </summary>
     public static void RefreshInBackground()
     {
-        int cacheVersion = Volatile.Read(ref _cacheVersion);
-        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1)
-            return;
-
-        _ = Task.Run(() =>
+        lock (Sync)
         {
+            _refreshPending = true;
+            if (_refreshQueued)
+                return;
+
+            _refreshQueued = true;
+        }
+
+        _ = Task.Run(RefreshPendingTargets);
+    }
+
+    private static void RefreshPendingTargets()
+    {
+        while (true)
+        {
+            int cacheVersion;
+            lock (Sync)
+            {
+                if (!_refreshPending)
+                {
+                    _refreshQueued = false;
+                    return;
+                }
+
+                // 取任务时再读版本，避免迟到的旧请求覆盖显示器变化后的新请求。
+                _refreshPending = false;
+                cacheVersion = _cacheVersion;
+            }
+
             try
             {
                 TryGetTargets(forceRefresh: true, cacheVersion);
@@ -181,11 +206,7 @@ public static class TaskbarClockHelper
             {
                 Debug.WriteLine($"CornerCalendar: 任务栏时钟定位失败: {ex.Message}");
             }
-            finally
-            {
-                Interlocked.Exchange(ref _refreshQueued, 0);
-            }
-        });
+        }
     }
 
     public static void Invalidate()
@@ -196,6 +217,7 @@ public static class TaskbarClockHelper
             _cachedClockElements = new();
             _cachedExplorerPid = 0;
             _cachedAtUtc = DateTime.MinValue;
+            _refreshPending = false;
             Interlocked.Increment(ref _cacheVersion);
         }
     }
@@ -240,6 +262,8 @@ public static class TaskbarClockHelper
         Dictionary<nint, AutomationElement>? previousElements,
         Dictionary<nint, AutomationElement> currentElements)
     {
+        // UIA 的时钟边界和 Win32 的任务栏矩形必须在同一逐屏 DPI 上下文中读取。
+        using PerMonitorDpiScope scope = PerMonitorDpiScope.Enter();
         List<TaskbarClockTarget> targets = [];
 
         foreach (IntPtr taskbar in EnumerateTaskbarWindows())
@@ -418,8 +442,6 @@ public static class TaskbarClockHelper
         if (monitor == IntPtr.Zero)
             return null;
 
-        using PerMonitorDpiScope scope = PerMonitorDpiScope.Enter();
-
         MonitorInfo info = new() { cbSize = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfoW(monitor, ref info))
             return null;
@@ -436,7 +458,6 @@ public static class TaskbarClockHelper
         if (hwnd == IntPtr.Zero)
             return null;
 
-        using PerMonitorDpiScope scope = PerMonitorDpiScope.Enter();
         if (!GetWindowRect(hwnd, out NativeRect rect))
             return null;
 

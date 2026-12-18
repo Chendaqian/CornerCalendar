@@ -87,25 +87,24 @@ public static class WindowPositionHelper
     }
 
     /// <summary>
-    /// 将窗口定位到指定显示器（未指定时取窗口所在显示器）任务栏右下角上方。
+    /// 将窗口定位到指定显示器的任务栏附近，未指定或显示器已断开时使用当前主屏
     /// 直接用物理像素调用 SetWindowPos，避免混合 DPI 下 WPF 的 DIP 坐标换算错位。
     /// </summary>
     public static void PositionNearTaskbar(Window window, nint monitorHandle)
     {
+        using TaskbarClockHelper.PerMonitorDpiScope scope = TaskbarClockHelper.PerMonitorDpiScope.Enter();
         nint hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == nint.Zero)
             return;
 
-        // 触发来源显示器优先：点击哪块任务栏就显示在哪块屏幕
-        nint hMonitor = monitorHandle != nint.Zero
-            ? monitorHandle
-            : MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
-        if (hMonitor == nint.Zero)
-            hMonitor = MonitorFromPoint(new POINT { X = 0, Y = 0 }, 2 /* MONITOR_DEFAULTTONEAREST */);
-
+        nint hMonitor = monitorHandle;
         MONITORINFO monitorInfo = new() { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(hMonitor, ref monitorInfo))
-            return;
+        if (hMonitor == nint.Zero || !GetMonitorInfo(hMonitor, ref monitorInfo))
+        {
+            hMonitor = MonitorFromPoint(default, 1 /* MONITOR_DEFAULTTOPRIMARY */);
+            if (!GetMonitorInfo(hMonitor, ref monitorInfo))
+                return;
+        }
 
         double scale = GetMonitorScale(hMonitor);
         const double margin = 8;

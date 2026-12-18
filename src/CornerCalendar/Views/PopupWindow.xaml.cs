@@ -723,7 +723,7 @@ public partial class PopupWindow : Window
     private void OnSettingsClick(object sender, RoutedEventArgs e)
     {
         CloseDetailWindow();
-        App.ShowSettings();
+        App.ShowSettings(this);
     }
 
     private void OnSenScheduleClick(object sender, RoutedEventArgs e)

@@ -164,24 +164,26 @@ public sealed class TaskbarClockTextBuffer : IDisposable
     }
 
     /// <summary>
-    /// 同一次发布写入当前文本和整分回退文本。
+    /// 写入当前文本和整分回退文本，返回是否已发布心跳
     /// </summary>
-    public void Publish(TaskbarClockLines current, TaskbarClockLines fallback)
+    public bool Publish(TaskbarClockLines current, TaskbarClockLines fallback)
     {
         if (!EnsureCreated())
-            return;
+            return false;
 
         TaskbarClockLines lines = current.Sanitize();
         TaskbarClockLines hook = current == fallback ? lines : fallback.Sanitize();
         lock (_sync)
         {
             if (_view == null)
-                return;
+                return false;
 
             BeginWrite();
             WriteLines(ClockTapLayout.TimeLineOffset, ClockTapLayout.DateLineOffset, lines);
             WriteLines(ClockTapLayout.FallbackTimeOffset, ClockTapLayout.FallbackDateOffset, hook);
             EndWrite();
+
+            return true;
         }
     }
 

@@ -119,7 +119,7 @@ public partial class App : Application
     /// 显示设置窗口（独立顶层窗口，单例模式）
     /// 可从右键菜单或齿轮按钮调用
     /// </summary>
-    public static void ShowSettings()
+    public static void ShowSettings(Window? anchor = null)
     {
         try
         {
@@ -127,17 +127,13 @@ public partial class App : Application
             if (app._settingsWindow != null && app._settingsWindow.IsVisible)
             {
                 // 已打开则激活
-                app.PositionSettingsWindow();
+                app.PositionSettingsWindow(anchor);
                 app._settingsWindow.Activate();
                 return;
             }
 
-            app._settingsWindow = new SettingsWindow();
-            if (app._popup != null)
-            {
-                app._settingsWindow.WindowStartupLocation = WindowStartupLocation.Manual;
-                app._settingsWindow.Loaded += (_, _) => app.PositionSettingsWindow();
-            }
+            app._settingsWindow = new SettingsWindow { WindowStartupLocation = WindowStartupLocation.Manual };
+            app._settingsWindow.Loaded += (_, _) => app.PositionSettingsWindow(anchor);
             app._settingsWindow.Closed += (_, _) => app._settingsWindow = null;
             app._settingsWindow.Show();
             app._settingsWindow.Activate();
@@ -150,10 +146,20 @@ public partial class App : Application
         }
     }
 
-    private void PositionSettingsWindow()
+    private void PositionSettingsWindow(Window? anchor)
     {
-        if (_settingsWindow != null && _popup != null)
-            WindowPositionHelper.PositionToLeft(_settingsWindow, _popup, 20);
+        if (_settingsWindow == null)
+            return;
+
+        if (anchor != null)
+        {
+            WindowPositionHelper.PositionToLeft(_settingsWindow, anchor, 20);
+            return;
+        }
+
+        Rect workArea = SystemParameters.WorkArea;
+        _settingsWindow.Left = workArea.Left + (workArea.Width - _settingsWindow.Width) / 2;
+        _settingsWindow.Top = workArea.Top + (workArea.Height - _settingsWindow.Height) / 2;
     }
 
     private void OpenSettings()
@@ -552,7 +558,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 启动任务栏时钟点击接管：只吞掉主显示器时钟的左键点击，再切换日历面板。
+    /// 接管各显示器可见时钟的左键点击，在对应屏幕切换日历面板
     /// </summary>
     private void StartTaskbarClockService()
     {

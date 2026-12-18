@@ -1,4 +1,5 @@
 using CornerCalendar.Core.Helpers;
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
@@ -24,6 +25,7 @@ public sealed class TaskbarClockService : IDisposable
     private readonly DispatcherTimer _textTimer;
     private readonly DispatcherTimer _shellCheckTimer;
     private readonly DispatcherTimer _clickRefreshTimer;
+    private readonly ClockTapCheckSchedule _checkSchedule = new();
 
     private TaskbarClockTextBuffer? _buffer;
     private CancellationTokenSource? _symbolDownload;
@@ -90,6 +92,7 @@ public sealed class TaskbarClockService : IDisposable
             TaskbarClockClickInterceptor interceptor = new();
             interceptor.ClockClicked += OnInterceptorClockClicked;
             _interceptor = interceptor;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         }
 
         ApplySettings();
@@ -119,7 +122,7 @@ public sealed class TaskbarClockService : IDisposable
             }
             _buffer.SetFontSize(settings.TaskbarClockFontSize);
             PublishClockText();
-            EnsureInjected();
+            EnsureInjected(forceCheck: true);
             _textTimer.Start();
             _shellCheckTimer.Start();
         }
@@ -167,6 +170,7 @@ public sealed class TaskbarClockService : IDisposable
             return;
 
         _disposed = true;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         CancelSymbolDownload();
 
         _textTimer.Stop();
@@ -248,7 +252,30 @@ public sealed class TaskbarClockService : IDisposable
         }
     }
 
-    private void OnTextTimerTick(object? sender, EventArgs e) => PublishClockText();
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        _clickRefreshTimer.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_disposed || _interceptor == null)
+                return;
+
+            AppSettings settings = AppSettings.Current;
+            _buffer?.SetMonitorFormats(settings);
+            if (!settings.TaskbarClockTakeover)
+                return;
+
+            // 插拔显示器后任务栏和 UIA 元素可能已重建，钩子线程存活也不能保证钩子仍生效。
+            TaskbarClockHelper.Invalidate();
+            _interceptor.Stop();
+            ApplyTakeoverSetting(true);
+        }));
+    }
+
+    private void OnTextTimerTick(object? sender, EventArgs e)
+    {
+        if (PublishClockText())
+            EnsureInjected(forceCheck: true);
+    }
 
     private void OnShellCheckTimerTick(object? sender, EventArgs e)
     {
@@ -263,21 +290,26 @@ public sealed class TaskbarClockService : IDisposable
             TaskbarClockHelper.RefreshInBackground();
     }
 
-    private void PublishClockText()
+    /// <summary>
+    /// 发布时钟文本，返回心跳是否在超时后恢复
+    /// </summary>
+    private bool PublishClockText()
     {
         TaskbarClockTextBuffer? buffer = _buffer;
         if (buffer == null)
-            return;
+            return false;
 
         try
         {
             (TaskbarClockLines current, TaskbarClockLines fallback) =
                 TaskbarClockTextComposer.ComposeForDisplay(DateTime.Now, AppSettings.Current);
-            buffer.Publish(current, fallback);
+
+            return buffer.Publish(current, fallback) && _checkSchedule.RecordHeartbeat(Environment.TickCount64);
         }
         catch (Exception ex)
         {
             ErrorLog.Write("更新任务栏时钟文本", ex);
+            return false;
         }
     }
 
@@ -285,8 +317,11 @@ public sealed class TaskbarClockService : IDisposable
     /// 确保 ClockTap.dll 已注入当前 explorer。注入包含远程线程与 5 秒等待，不能放在
     /// UI 线程或 WH_MOUSE_LL 回调线程上，否则钩子会被系统判定超时并移除。
     /// </summary>
-    private void EnsureInjected()
+    private void EnsureInjected(bool forceCheck = false)
     {
+        if (forceCheck)
+            _checkSchedule.RequestCheck();
+
         // 上一次注入的远程线程仍未结束（可能卡在目标进程的 LoadLibrary），
         // 此时再发起注入只会继续堆积挂起的线程与远程缓冲区。
         if (ModuleInjector.IsInjectionPending)
@@ -307,11 +342,11 @@ public sealed class TaskbarClockService : IDisposable
                         return;
 
                     int processId = ModuleInjector.GetShellProcessId();
-                    if (processId == 0)
+                    int confirmedProcessId = Volatile.Read(ref _injectedProcessId);
+                    if (!_checkSchedule.TryBeginCheck(processId, confirmedProcessId, Environment.TickCount64))
                         return;
 
-                    // 枚举资源管理器模块可能耗时数百毫秒，定时检查也必须留在后台。
-                    if (processId == Volatile.Read(ref _injectedProcessId) && ModuleInjector.IsClockTapLoaded(processId))
+                    if (processId == confirmedProcessId && ModuleInjector.IsClockTapLoaded(processId))
                         return;
 
                     if (ModuleInjector.TryInject(processId, dllPath, out string error))
