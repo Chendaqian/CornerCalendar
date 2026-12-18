@@ -56,12 +56,17 @@ public static class TaskbarClockHelper
     private static DateTime _cachedAtUtc = DateTime.MinValue;
     private static uint _cachedExplorerPid;
     private static int _cacheVersion;
-    private static int _refreshQueued;
+    private static readonly TaskbarClockRefreshGate RefreshGate = new(
+        version =>
+        {
+            TryGetTargets(forceRefresh: true, version);
+        },
+        () => Volatile.Read(ref _cacheVersion));
 
     /// <summary>
-    /// 缓存寿命。必须明显长于刷新周期：刷新是异步的，寿命与周期相同会让每次刷新前后的点击落到"过期"分支而被放行。
+    /// 缓存最长寿命。必须明显长于 15 秒的刷新周期：刷新是异步的，寿命与周期相同会让刷新前后的点击落到"过期"分支而被放行。
     /// </summary>
-    public static TimeSpan CacheLifetime { get; set; } = TimeSpan.FromSeconds(15);
+    public static TimeSpan CacheLifetime { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>最近一次定位结果：可能为空，也可能已过期。</summary>
     public static IReadOnlyList<TaskbarClockTarget> CachedTargets
@@ -167,25 +172,7 @@ public static class TaskbarClockHelper
     /// </summary>
     public static void RefreshInBackground()
     {
-        int cacheVersion = Volatile.Read(ref _cacheVersion);
-        if (Interlocked.Exchange(ref _refreshQueued, 1) == 1)
-            return;
-
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                TryGetTargets(forceRefresh: true, cacheVersion);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"CornerCalendar: 任务栏时钟定位失败: {ex.Message}");
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _refreshQueued, 0);
-            }
-        });
+        RefreshGate.Request(Volatile.Read(ref _cacheVersion));
     }
 
     public static void Invalidate()

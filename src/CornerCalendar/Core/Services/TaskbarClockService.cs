@@ -1,4 +1,5 @@
 using CornerCalendar.Core.Helpers;
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
@@ -17,7 +18,7 @@ public sealed class TaskbarClockService : IDisposable
 {
     private static readonly TimeSpan TextInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ShellCheckInterval = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(15);
 
     private const string ClockTapFileName = "ClockTap.dll";
 
@@ -28,10 +29,11 @@ public sealed class TaskbarClockService : IDisposable
     private TaskbarClockTextBuffer? _buffer;
     private CancellationTokenSource? _symbolDownload;
     private TaskbarClockClickInterceptor? _interceptor;
-    private int _injectedProcessId;
+    private readonly ClockTapInjectionState _injectionState = new();
     private int _injectionInProgress;
     private bool _lastInjectFailed;
     private bool _lastHookFailed;
+    private bool _systemEventsSubscribed;
     private volatile bool _disposed;
     private readonly object _lifecycleLock = new();
 
@@ -64,7 +66,7 @@ public sealed class TaskbarClockService : IDisposable
     {
         get
         {
-            int injectedProcessId = Volatile.Read(ref _injectedProcessId);
+            int injectedProcessId = _injectionState.ProcessId;
             return SupportsTextReplacement
                 && injectedProcessId != 0
                 && injectedProcessId == ModuleInjector.GetShellProcessId()
@@ -92,6 +94,7 @@ public sealed class TaskbarClockService : IDisposable
             _interceptor = interceptor;
         }
 
+        SubscribeSystemEvents();
         ApplySettings();
     }
 
@@ -119,7 +122,7 @@ public sealed class TaskbarClockService : IDisposable
             }
             _buffer.SetFontSize(settings.TaskbarClockFontSize);
             PublishClockText();
-            EnsureInjected();
+            EnsureInjected(forceAudit: true);
             _textTimer.Start();
             _shellCheckTimer.Start();
         }
@@ -136,14 +139,17 @@ public sealed class TaskbarClockService : IDisposable
             lock (_lifecycleLock)
             {
                 ModuleInjector.WaitForClockTapUnload(ModuleInjector.GetShellProcessId(), 3000);
-                Volatile.Write(ref _injectedProcessId, 0);
+                _injectionState.Clear();
             }
         }
 
         TaskbarClockHelper.RefreshClockDisplay();
 
         if (_interceptor?.Enabled == true)
+        {
+            TaskbarClockHelper.Invalidate();
             TaskbarClockHelper.RefreshInBackground();
+        }
     }
 
     private void CancelSymbolDownload()
@@ -168,6 +174,7 @@ public sealed class TaskbarClockService : IDisposable
 
         _disposed = true;
         CancelSymbolDownload();
+        UnsubscribeSystemEvents();
 
         _textTimer.Stop();
         _textTimer.Tick -= OnTextTimerTick;
@@ -197,7 +204,7 @@ public sealed class TaskbarClockService : IDisposable
             {
                 ErrorLog.Write("等待任务栏时钟卸载", ex);
             }
-            Volatile.Write(ref _injectedProcessId, 0);
+            _injectionState.Clear();
         }
         _buffer?.Dispose();
         _buffer = null;
@@ -233,7 +240,6 @@ public sealed class TaskbarClockService : IDisposable
         {
             _lastHookFailed = false;
             _clickRefreshTimer.Start();
-            TaskbarClockHelper.RefreshInBackground();
             return;
         }
 
@@ -263,6 +269,49 @@ public sealed class TaskbarClockService : IDisposable
             TaskbarClockHelper.RefreshInBackground();
     }
 
+    private void SubscribeSystemEvents()
+    {
+        if (_systemEventsSubscribed)
+            return;
+
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        _systemEventsSubscribed = true;
+    }
+
+    private void UnsubscribeSystemEvents()
+    {
+        if (!_systemEventsSubscribed)
+            return;
+
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        _systemEventsSubscribed = false;
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        RefreshAfterLayoutChange();
+    }
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        RefreshAfterLayoutChange();
+    }
+
+    /// <summary>
+    /// 显示器、DPI 或任务栏设置变化后立即丢弃旧区域并重新定位；
+    /// 系统事件回调在工作线程上，UIA 查询仍由后台刷新任务执行。
+    /// </summary>
+    private void RefreshAfterLayoutChange()
+    {
+        if (_disposed || _interceptor?.Enabled != true)
+            return;
+
+        TaskbarClockHelper.Invalidate();
+        TaskbarClockHelper.RefreshInBackground();
+    }
+
     private void PublishClockText()
     {
         TaskbarClockTextBuffer? buffer = _buffer;
@@ -274,6 +323,7 @@ public sealed class TaskbarClockService : IDisposable
             (TaskbarClockLines current, TaskbarClockLines fallback) =
                 TaskbarClockTextComposer.ComposeForDisplay(DateTime.Now, AppSettings.Current);
             buffer.Publish(current, fallback);
+            _injectionState.RecordHeartbeat(Environment.TickCount64);
         }
         catch (Exception ex)
         {
@@ -285,7 +335,7 @@ public sealed class TaskbarClockService : IDisposable
     /// 确保 ClockTap.dll 已注入当前 explorer。注入包含远程线程与 5 秒等待，不能放在
     /// UI 线程或 WH_MOUSE_LL 回调线程上，否则钩子会被系统判定超时并移除。
     /// </summary>
-    private void EnsureInjected()
+    private void EnsureInjected(bool forceAudit = false)
     {
         // 上一次注入的远程线程仍未结束（可能卡在目标进程的 LoadLibrary），
         // 此时再发起注入只会继续堆积挂起的线程与远程缓冲区。
@@ -310,13 +360,20 @@ public sealed class TaskbarClockService : IDisposable
                     if (processId == 0)
                         return;
 
-                    // 枚举资源管理器模块可能耗时数百毫秒，定时检查也必须留在后台。
-                    if (processId == Volatile.Read(ref _injectedProcessId) && ModuleInjector.IsClockTapLoaded(processId))
+                    // 枚举资源管理器模块可能耗时数百毫秒。常规轮询不重复枚举；
+                    // 只在 PID 变化、心跳中断、设置应用或首次注入时检查。
+                    if (!_injectionState.ShouldAudit(processId, forceAudit))
                         return;
+
+                    if (processId == _injectionState.ProcessId && ModuleInjector.IsClockTapLoaded(processId))
+                    {
+                        _injectionState.RecordSuccess(processId);
+                        return;
+                    }
 
                     if (ModuleInjector.TryInject(processId, dllPath, out string error))
                     {
-                        Volatile.Write(ref _injectedProcessId, processId);
+                        _injectionState.RecordSuccess(processId);
                         _lastInjectFailed = false;
                         Debug.WriteLine($"CornerCalendar: ClockTap 已注入 explorer ({processId})");
                         // 注入完成后提醒任务栏重新读取一次；能否立即生效取决于系统版本，
@@ -325,7 +382,7 @@ public sealed class TaskbarClockService : IDisposable
                     }
                     else
                     {
-                        Volatile.Write(ref _injectedProcessId, 0);
+                        _injectionState.Clear();
                         if (!_lastInjectFailed)
                         {
                             _lastInjectFailed = true;
