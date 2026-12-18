@@ -18,7 +18,7 @@ public sealed class TaskbarClockService : IDisposable
 {
     private static readonly TimeSpan TextInterval = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ShellCheckInterval = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan ClickRefreshInterval = TimeSpan.FromSeconds(3);
 
     private const string ClockTapFileName = "ClockTap.dll";
 
@@ -93,6 +93,7 @@ public sealed class TaskbarClockService : IDisposable
             interceptor.ClockClicked += OnInterceptorClockClicked;
             _interceptor = interceptor;
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         }
 
         ApplySettings();
@@ -145,8 +146,7 @@ public sealed class TaskbarClockService : IDisposable
 
         TaskbarClockHelper.RefreshClockDisplay();
 
-        if (_interceptor?.Enabled == true)
-            TaskbarClockHelper.RefreshInBackground();
+        RefreshClickTargets();
     }
 
     private void CancelSymbolDownload()
@@ -171,6 +171,7 @@ public sealed class TaskbarClockService : IDisposable
 
         _disposed = true;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         CancelSymbolDownload();
 
         _textTimer.Stop();
@@ -237,7 +238,6 @@ public sealed class TaskbarClockService : IDisposable
         {
             _lastHookFailed = false;
             _clickRefreshTimer.Start();
-            TaskbarClockHelper.RefreshInBackground();
             return;
         }
 
@@ -268,7 +268,21 @@ public sealed class TaskbarClockService : IDisposable
             TaskbarClockHelper.Invalidate();
             _interceptor.Stop();
             ApplyTakeoverSetting(true);
+            if (_interceptor.Enabled)
+                TaskbarClockHelper.RefreshInBackground();
         }));
+    }
+
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e) =>
+        _clickRefreshTimer.Dispatcher.BeginInvoke(new Action(RefreshClickTargets));
+
+    private void RefreshClickTargets()
+    {
+        if (_disposed || _interceptor?.Enabled != true)
+            return;
+
+        TaskbarClockHelper.Invalidate();
+        TaskbarClockHelper.RefreshInBackground();
     }
 
     private void OnTextTimerTick(object? sender, EventArgs e)
