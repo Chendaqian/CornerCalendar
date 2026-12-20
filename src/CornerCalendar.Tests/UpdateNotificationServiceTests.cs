@@ -1,5 +1,5 @@
-using System.Xml.Linq;
 using CornerCalendar.Core.Services;
+using System.Xml.Linq;
 using Xunit;
 
 namespace CornerCalendar.Tests;

@@ -30,6 +30,7 @@ public class AppSettingsTests
         Assert.Equal(enabled, restored.AutoCheckUpdates);
         Assert.Equal("v1.5.0", restored.SkippedUpdateVersion);
     }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]
@@ -59,6 +60,7 @@ public class AppSettingsTests
         Assert.False(legacy.SenScheduleEnabled);
         Assert.True(AppSettings.CreateDefaults().ShowSenSchedule);
     }
+
     // 与 AppSettings 内部序列化配置一致（枚举序列化为字符串）
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

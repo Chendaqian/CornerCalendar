@@ -112,7 +112,6 @@ public partial class DayCell : UserControl
             .ToList();
         if (eventColors.Count > 0)
         {
-
             cell.EventDots.Visibility = Visibility.Visible;
             System.Windows.Shapes.Shape[] dots = new[] { cell.Dot1, cell.Dot2 };
             for (int i = 0; i < dots.Length; i++)

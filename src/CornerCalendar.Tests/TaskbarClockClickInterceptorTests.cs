@@ -1,6 +1,6 @@
+using CornerCalendar.Core.Helpers;
 using System.Reflection;
 using System.Windows.Threading;
-using CornerCalendar.Core.Helpers;
 using Xunit;
 
 namespace CornerCalendar.Tests;

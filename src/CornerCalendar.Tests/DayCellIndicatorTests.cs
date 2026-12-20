@@ -1,10 +1,10 @@
+using CornerCalendar.Core.Models;
+using CornerCalendar.Views.Controls;
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using CornerCalendar.Core.Models;
-using CornerCalendar.Views.Controls;
 using Xunit;
 
 namespace CornerCalendar.Tests;
