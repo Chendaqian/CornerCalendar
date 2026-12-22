@@ -6,6 +6,13 @@ namespace CornerCalendar.Tests;
 public class CpuLoadMonitorTests
 {
     [Theory]
+    [InlineData(107.1f, 107.1f, 100f)]
+    [InlineData(120f, 60f, 90f)]
+    [InlineData(-5f, -1f, 0f)]
+    public void 采样先求均值再限制到百分比范围(float first, float second, float expected)
+        => Assert.Equal(expected, CpuLoadMonitor.CalculateAverageLoad([first, second]));
+
+    [Theory]
     [InlineData(0f, 500)]
     [InlineData(5f, 500)]
     [InlineData(10f, 250)]

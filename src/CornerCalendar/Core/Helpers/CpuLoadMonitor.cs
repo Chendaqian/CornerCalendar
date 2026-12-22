@@ -25,7 +25,7 @@ internal sealed class CpuLoadMonitor : IDisposable
     }
 
     /// <summary>
-    /// 采样一次 CPU 总负载（0–100，% Processor Utility 可能因睿频超过 100），返回近 5 次均值。
+    /// 返回最近 5 次 CPU 负载的均值，限制在 0% 到 100% 之间
     /// </summary>
     internal float SampleLoad()
     {
@@ -44,8 +44,13 @@ internal sealed class CpuLoadMonitor : IDisposable
 
         while (_samples.Count > SampleWindowSize)
             _samples.Dequeue();
-        return _samples.Average();
+
+        return CalculateAverageLoad(_samples);
     }
+
+    // 睿频时 % Processor Utility 可能超过 100，求均值后再限幅以保留原有动画速度。
+    internal static float CalculateAverageLoad(IEnumerable<float> samples)
+        => Math.Clamp(samples.Average(), 0f, 100f);
 
     /// <summary>
     /// 由负载计算动画帧间隔（毫秒）：空闲 500ms/帧，负载越高越快，钳制在 25–500ms（约 40fps 上限）。
