@@ -165,7 +165,7 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
         string title = RemoveBrackets(rawTitle);
 
         // “[中国人的平安夜]”这类前缀是订阅源的分类标签，日期格只放名称本身。
-        title = Regex.Replace(title, @"^[\[［][^\]］]*[\]］]", string.Empty).Trim();
+        title = FestivalLabelPrefixPattern.Replace(title, string.Empty).Trim();
 
         int annotation = title.IndexOf('·');
         if (annotation > 0)
@@ -184,6 +184,8 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
 
         return title;
     }
+
+    private static readonly Regex FestivalLabelPrefixPattern = new(@"^[「『]?[\[［][^\]］]*[\]］]", RegexOptions.Compiled);
 
     /// <summary>
     /// 日期格宽度有限，少数全长名称改用通用简称展示；日期和节日定义仍全部来自 ICS。
@@ -368,7 +370,8 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
 
     private static string CleanHolidayName(string value)
     {
-        string cleaned = value;
+        Match label = FestivalLabelPrefixPattern.Match(value);
+        string cleaned = value[label.Length..];
         string[] redundantWords =
         {
             "中华人民共和国",
@@ -384,7 +387,7 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
         foreach (string word in redundantWords)
             cleaned = cleaned.Replace(word, string.Empty, StringComparison.Ordinal);
 
-        return cleaned.Trim(' ', '\t', '、', '，', ',', ':', '：', '-', '_');
+        return (label.Value + cleaned).Trim(' ', '\t', '、', '，', ',', ':', '：', '-', '_');
     }
 
     internal static CalendarEvent CleanEventTitle(CalendarEvent calendarEvent)

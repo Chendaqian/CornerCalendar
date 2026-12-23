@@ -67,6 +67,11 @@ public static class CalendarEventFilter
             .Replace("[", string.Empty, StringComparison.Ordinal)
             .Replace("]", string.Empty, StringComparison.Ordinal)
             .Trim();
+
+        // 旧版本清理标题时删掉了标签里的“中国”，兼容已经保存的隐藏名称。
+        if (normalized.StartsWith("人的平安夜长津湖战役胜利", StringComparison.Ordinal))
+            normalized = "中国" + normalized;
+
         int detailIndex = normalized.IndexOf(" 第", StringComparison.Ordinal);
         if (detailIndex >= 0)
             normalized = normalized[..detailIndex];

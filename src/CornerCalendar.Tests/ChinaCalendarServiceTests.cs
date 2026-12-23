@@ -141,6 +141,25 @@ public class ChinaCalendarServiceTests
     }
 
     [Fact]
+    public void 日程标题保留分类标签并兼容旧的隐藏设置()
+    {
+        DateTime date = new(2026, 12, 24);
+        CalendarEvent calendarEvent = new(
+            "『[中国人的平安夜]长津湖战役胜利76周年纪念日』",
+            date,
+            date.AddDays(1),
+            true,
+            "中国日历-节日纪念日",
+            "#000000");
+
+        CalendarEvent cleaned = ChinaCalendarService.CleanEventTitle(calendarEvent);
+
+        Assert.Equal(calendarEvent.Title, cleaned.Title);
+        Assert.Equal("中国人的平安夜长津湖战役胜利76周年纪念日", CalendarEventFilter.NormalizeName(cleaned.Title));
+        Assert.Empty(CalendarEventFilter.FilterBuiltInEvents([cleaned], ["人的平安夜长津湖战役胜利76周年纪念日"]));
+    }
+
+    [Fact]
     public void 法定节假日和节日源的同名全天事件只保留一条()
     {
         DateTime date = new(2026, 9, 25);
