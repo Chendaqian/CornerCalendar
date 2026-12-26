@@ -51,12 +51,18 @@ public partial class EventDetailWindow : Window
             ? Visibility.Collapsed
             : Visibility.Visible;
 
-        SuitableText.Text = string.IsNullOrWhiteSpace(day.SuitableActivities)
-            ? "暂无数据"
-            : day.SuitableActivities;
-        AvoidText.Text = string.IsNullOrWhiteSpace(day.AvoidActivities)
-            ? "暂无数据"
-            : day.AvoidActivities;
+        string suitable = day.SuitableActivities;
+        string avoid = day.AvoidActivities;
+        if (string.IsNullOrWhiteSpace(suitable) || string.IsNullOrWhiteSpace(avoid))
+        {
+            (string calculatedSuitable, string calculatedAvoid) = HuangLiHelper.GetDayYiJi(day.Date);
+            if (string.IsNullOrWhiteSpace(suitable))
+                suitable = calculatedSuitable;
+            if (string.IsNullOrWhiteSpace(avoid))
+                avoid = calculatedAvoid;
+        }
+        SuitableText.Text = string.IsNullOrWhiteSpace(suitable) ? "暂无数据" : suitable;
+        AvoidText.Text = string.IsNullOrWhiteSpace(avoid) ? "暂无数据" : avoid;
 
         DayEventsPanel.Children.Clear();
         List<CalendarEvent> events = day.Events.OrderBy(evt => evt.StartTime).ToList();

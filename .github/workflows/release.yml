@@ -21,7 +21,13 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
   release:
+    needs: test
     name: 构建并发布 Release
     # 原生项目使用 VS2022 / MSVC v143，避免 latest 切换到其他 VS 主版本。
     runs-on: windows-2022

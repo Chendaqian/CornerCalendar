@@ -2,6 +2,7 @@ using CornerCalendar.Core.Helpers;
 using CornerCalendar.Core.Models;
 using CornerCalendar.Core.Services;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -14,6 +15,8 @@ namespace CornerCalendar.ViewModels;
 /// </summary>
 public class CalendarViewModel : INotifyPropertyChanged, IDisposable
 {
+    private const int GridSize = 42;
+    private readonly DayCollection _days = new();
     private ICalendarService _calendarService;
     private SenScheduleService _senScheduleService;
 
@@ -29,6 +32,9 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
 
     private DateTime _renderedToday = DateTime.Today;
     private int _refreshVersion;
+    private int? _pendingCacheVersion;
+    private DateTime _lastQueryUtc;
+    private bool _disposed;
     private int _upcomingEventsVersion;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -103,7 +109,22 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// 日历网格数据（6行7列 = 42天，含上下月补位）
     /// </summary>
-    public ObservableCollection<CalendarDay> CalendarDays { get; } = new();
+    public ObservableCollection<CalendarDay> CalendarDays => _days;
+
+    private sealed class DayCollection : ObservableCollection<CalendarDay>
+    {
+        public void ReplaceAll(CalendarDay[] days)
+        {
+            CheckReentrancy();
+            Items.Clear();
+            foreach (CalendarDay day in days)
+                Items.Add(day);
+
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        }
+    }
 
     /// <summary>
     /// 近期事件列表
@@ -131,6 +152,8 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
         SenScheduleService? senScheduleService = null)
     {
         _calendarService = calendarService;
+        if (_calendarService is ICalendarCacheNotifier source)
+            source.CacheUpdated += OnCacheUpdated;
         _senScheduleService = senScheduleService
             ?? new SenScheduleService(AppSettings.Load().SenSchedules);
 
@@ -305,16 +328,7 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
     {
         SelectedDate = date;
 
-        // 更新选中索引
-        SelectedDayIndex = -1;
-        for (int i = 0; i < CalendarDays.Count; i++)
-        {
-            if (CalendarDays[i].Date.Date == date.Date)
-            {
-                SelectedDayIndex = i;
-                break;
-            }
-        }
+        UpdateSelectedDayIndex();
 
         // 刷新事件列表，显示选中日期起的事件
         _ = UpdateUpcomingEventsFromDateAsync(date);
@@ -346,17 +360,8 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        // 按时间排序，取前 100 条
-        IEnumerable<CalendarEvent> sorted = events
-            .OrderBy(e => e.StartTime)
-            .Take(100)
-            .ToList();
-
-        UpcomingEvents.Clear();
-        foreach (CalendarEvent? evt in sorted)
-        {
+        foreach (CalendarEvent evt in events.Take(100))
             UpcomingEvents.Add(evt);
-        }
     }
 
     /// <summary>
@@ -379,20 +384,42 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
         await RefreshDataAsync();
     }
 
-    public async Task ReloadSettingsAsync()
+    private void OnCacheUpdated(object? sender, EventArgs e)
     {
-        ICalendarService previousService = _calendarService;
-        _calendarService = CreateDefaultService();
-        _senScheduleService = new SenScheduleService(AppSettings.Current.SenSchedules);
-        try
-        {
-            if (previousService is IDisposable disposable)
-                disposable.Dispose();
-        }
-        finally
-        {
+        if (_disposed || !ReferenceEquals(sender, _calendarService))
+            return;
+
+        bool queued = _pendingCacheVersion.HasValue;
+        _pendingCacheVersion = _refreshVersion;
+        if (!queued)
+            _ = RefreshUpdatedCacheAsync();
+    }
+
+    private async Task RefreshUpdatedCacheAsync()
+    {
+        await Task.Delay(100); // 合并多个订阅在短时间内完成的后台刷新
+        int? version = _pendingCacheVersion;
+        _pendingCacheVersion = null;
+        if (!_disposed && version == _refreshVersion)
             await RefreshDataAsync();
+    }
+
+    public async Task ReloadSettingsAsync(bool reloadSubscriptions = true)
+    {
+        AppSettings settings = AppSettings.Current;
+        UpcomingDays = settings.UpcomingDays;
+        WeekStartDay = (int)settings.WeekStartDay;
+        _senScheduleService = new SenScheduleService(settings.SenSchedules);
+        if (reloadSubscriptions)
+        {
+            ICalendarService previous = _calendarService;
+            _calendarService = CreateDefaultService();
+            if (_calendarService is ICalendarCacheNotifier source)
+                source.CacheUpdated += OnCacheUpdated;
+            DisposeService(previous);
         }
+
+        await RefreshDataAsync();
     }
 
     public async Task SetSenScheduleVisibleAsync(bool visible)
@@ -403,13 +430,17 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
-    /// 跨天后刷新今日标记；若当前选中日期仍是旧的“今天”，同步切到新的一天。
+    /// 跨天后更新今日标记，同一天内按订阅间隔检查缓存
     /// </summary>
     public async Task RefreshForNewDayAsync()
     {
         DateTime today = DateTime.Today;
         if (today == _renderedToday)
+        {
+            if (!IsLoading && DateTime.UtcNow - _lastQueryUtc >= TimeSpan.FromMinutes(AppSettings.Current.IcsRefreshMinutes))
+                await RefreshDataAsync();
             return;
+        }
 
         if (SelectedDate.Date == _renderedToday)
         {
@@ -431,24 +462,29 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
         int refreshVersion = ++_refreshVersion;
         DateTime today = DateTime.Today;
         _renderedToday = today;
+        _lastQueryUtc = DateTime.UtcNow;
 
-        // 第一阶段：立即生成日历网格（不依赖事件数据，纯日期计算）
-        GenerateCalendarGrid(
-            new List<CalendarEvent>(),
-            Array.Empty<SenScheduleOccurrence>(),
-            today);
+        DateTime first = new(Year, Month, 1);
+        int offset = ((int)first.DayOfWeek - WeekStartDay + 7) % 7;
+        DateTime rangeStart = first.AddDays(-offset);
+        DateTime rangeEnd = rangeStart.AddDays(GridSize);
 
-        // 第二阶段：异步加载事件数据，再更新网格和事件列表
+        void ShowDatesWhileLoading(Task task)
+        {
+            if (!task.IsCompleted && (_days.Count == 0 || _days[0].Date != rangeStart))
+                GenerateCalendarGrid(rangeStart, [], [], today);
+        }
+
         IsLoading = true;
         try
         {
-            DateTime rangeStart = new DateTime(Year, Month, 1).AddDays(-7);
-            DateTime rangeEnd = new DateTime(Year, Month, 1).AddMonths(1).AddDays(7);
-
             List<CalendarEvent> events;
+            List<SenScheduleOccurrence> senOccurrences = GetSenOccurrences(rangeStart, rangeEnd);
             try
             {
-                events = await GetCalendarEventsAsync(rangeStart, rangeEnd);
+                Task<List<CalendarEvent>> loading = GetCalendarEventsAsync(rangeStart, rangeEnd, senOccurrences);
+                ShowDatesWhileLoading(loading);
+                events = await loading;
                 if (refreshVersion != _refreshVersion)
                     return;
 
@@ -469,7 +505,10 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
             {
                 try
                 {
-                    chinaCalendarInfo = await chinaCalendarProvider.GetDayInfoAsync(rangeStart, rangeEnd);
+                    Task<IReadOnlyDictionary<DateTime, ChinaCalendarDayInfo>> loading =
+                        chinaCalendarProvider.GetDayInfoAsync(rangeStart, rangeEnd);
+                    ShowDatesWhileLoading(loading);
+                    chinaCalendarInfo = await loading;
                 }
                 catch (Exception ex)
                 {
@@ -489,11 +528,10 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
                 chinaCalendarInfo,
                 AppSettings.Current.HiddenHolidayNames);
 
-            List<SenScheduleOccurrence> senOccurrences = GetSenOccurrences(rangeStart, rangeEnd);
             SenScheduleService.ApplyChinaWorkdays(senOccurrences, _chinaCalendarInfo);
 
             // 用事件数据重新生成网格（更新事件点标记）
-            GenerateCalendarGrid(events, senOccurrences, today);
+            GenerateCalendarGrid(rangeStart, events, senOccurrences, today);
 
             if (refreshVersion != _refreshVersion)
                 return;
@@ -508,17 +546,15 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>
-    /// 生成 6×7 日历网格
-    /// </summary>
-    private async Task<List<CalendarEvent>> GetCalendarEventsAsync(DateTime start, DateTime end)
+    private async Task<List<CalendarEvent>> GetCalendarEventsAsync(
+        DateTime start, DateTime end, List<SenScheduleOccurrence>? senOccurrences = null)
     {
         List<CalendarEvent> events = await _calendarService.GetEventsAsync(start, end);
         events = CalendarEventFilter.FilterBuiltInEvents(
             events,
             AppSettings.Current.HiddenHolidayNames);
 
-        foreach (SenScheduleOccurrence occurrence in GetSenOccurrences(start, end))
+        foreach (SenScheduleOccurrence occurrence in senOccurrences ?? GetSenOccurrences(start, end))
             events.Add(CreateSenCalendarEvent(occurrence));
 
         return events
@@ -586,83 +622,66 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
         };
 
     private void GenerateCalendarGrid(
+        DateTime gridStart,
         List<CalendarEvent> events,
         IReadOnlyList<SenScheduleOccurrence> senOccurrences,
         DateTime today)
     {
-        CalendarDays.Clear();
-
-        DateTime firstDayOfMonth = new DateTime(Year, Month, 1);
-        int daysInMonth = DateTime.DaysInMonth(Year, Month);
-
-        // 计算第一天在网格中的偏移（考虑周起始日）
-        int firstDayOfWeek = (int)firstDayOfMonth.DayOfWeek;
-        int offset = (firstDayOfWeek - WeekStartDay + 7) % 7;
-
-        // 网格起始日期（上月补位）
-        DateTime gridStartDate = firstDayOfMonth.AddDays(-offset);
-
-        // 填充 42 个格子（6行 × 7列）
-        for (int i = 0; i < 42; i++)
+        List<CalendarEvent>?[] eventsByDay = new List<CalendarEvent>?[GridSize];
+        foreach (CalendarEvent item in events)
         {
-            DateTime date = gridStartDate.AddDays(i);
-            bool isCurrentMonth = date.Month == Month && date.Year == Year;
-            bool isToday = date.Date == today;
-
-            // 查找当天的事件
-            List<CalendarEvent> dayEvents = events.Where(e =>
-                e.IsAllDay
-                    ? date.Date >= e.StartTime.Date &&
-                      date.Date < (e.EndTime.Date > e.StartTime.Date ? e.EndTime.Date : e.StartTime.Date.AddDays(1))
-                    : date.Date == e.StartTime.Date
-            ).ToList();
-
-            _chinaCalendarInfo.TryGetValue(date.Date, out ChinaCalendarDayInfo? chinaInfo);
-            (string calculatedSuitable, string calculatedAvoid) = HuangLiHelper.GetDayYiJi(date);
-
-            CalendarDays.Add(new CalendarDay(
-                Date: date,
-                IsCurrentMonth: isCurrentMonth,
-                IsToday: isToday,
-                HasEvents: dayEvents.Count > 0,
-                LunarDate: chinaInfo?.LunarDate ?? string.Empty,
-                LunarFestival: chinaInfo?.LunarFestival ?? string.Empty,
-                SolarTerm: chinaInfo?.SolarTerm ?? string.Empty,
-                LegalHoliday: chinaInfo?.LegalHoliday ?? string.Empty,
-                IsWorkday: chinaInfo?.IsWorkday ?? false,
-                HolidayDayIndex: chinaInfo?.HolidayDayIndex ?? 0,
-                Events: dayEvents,
-                SuitableActivities: string.IsNullOrWhiteSpace(chinaInfo?.SuitableActivities)
-                    ? calculatedSuitable
-                    : chinaInfo.SuitableActivities,
-                AvoidActivities: string.IsNullOrWhiteSpace(chinaInfo?.AvoidActivities)
-                    ? calculatedAvoid
-                    : chinaInfo.AvoidActivities,
-                SenEvents: senOccurrences
-                    .Where(occurrence => SenScheduleRules.IsInRange(occurrence, date))
-                    .ToList()
-            ));
+            int start = (item.StartTime.Date - gridStart).Days;
+            int end = item.IsAllDay
+                ? Math.Max(start + 1, (item.EndTime.Date - gridStart).Days)
+                : start + 1;
+            for (int i = Math.Max(0, start); i < Math.Min(GridSize, end); i++)
+                (eventsByDay[i] ??= new List<CalendarEvent>(1)).Add(item);
         }
 
-        // 网格生成后重新计算选中索引
+        List<SenScheduleOccurrence>?[] schedulesByDay = new List<SenScheduleOccurrence>?[GridSize];
+        foreach (SenScheduleOccurrence item in senOccurrences)
+        {
+            int start = Math.Max(0, (item.StartDate.Date - gridStart).Days);
+            int end = Math.Min(GridSize, (item.EndDate.Date - gridStart).Days + 1);
+            for (int i = start; i < end; i++)
+                (schedulesByDay[i] ??= new List<SenScheduleOccurrence>(1)).Add(item);
+        }
+
+        CalendarDay[] days = new CalendarDay[GridSize];
+        for (int i = 0; i < days.Length; i++)
+        {
+            DateTime date = gridStart.AddDays(i);
+            _chinaCalendarInfo.TryGetValue(date, out ChinaCalendarDayInfo? info);
+            days[i] = new CalendarDay(
+                Date: date,
+                IsCurrentMonth: date.Month == Month && date.Year == Year,
+                IsToday: date == today,
+                HasEvents: eventsByDay[i] != null,
+                LunarDate: info?.LunarDate ?? string.Empty,
+                LunarFestival: info?.LunarFestival ?? string.Empty,
+                SolarTerm: info?.SolarTerm ?? string.Empty,
+                LegalHoliday: info?.LegalHoliday ?? string.Empty,
+                IsWorkday: info?.IsWorkday ?? false,
+                HolidayDayIndex: info?.HolidayDayIndex ?? 0,
+                Events: eventsByDay[i] ?? [],
+                SuitableActivities: info?.SuitableActivities ?? string.Empty,
+                AvoidActivities: info?.AvoidActivities ?? string.Empty,
+                SenEvents: schedulesByDay[i] ?? []);
+        }
+
+        _days.ReplaceAll(days);
         UpdateSelectedDayIndex();
     }
 
     /// <summary>
-    /// 根据 SelectedDate 在当前日历网格中的位置更新 SelectedDayIndex。
-    /// 如果 SelectedDate 不在当前显示月份中，则不高亮任何日期（-1）。
+    /// 更新选中日期在可见网格中的索引，超出范围时返回 -1
     /// </summary>
     private void UpdateSelectedDayIndex()
     {
-        SelectedDayIndex = -1;
-        for (int i = 0; i < CalendarDays.Count; i++)
-        {
-            if (CalendarDays[i].Date.Date == SelectedDate.Date)
-            {
-                SelectedDayIndex = i;
-                break;
-            }
-        }
+        int index = (SelectedDate.Date - CalendarDays[0].Date).Days;
+        SelectedDayIndex = index >= 0 && index < CalendarDays.Count
+            ? index
+            : -1;
     }
 
     private void UpdateMonthDisplay()
@@ -680,6 +699,16 @@ public class CalendarViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void Dispose()
     {
-        (_calendarService as IDisposable)?.Dispose();
+        _disposed = true;
+        _refreshVersion++;
+        _upcomingEventsVersion++;
+        DisposeService(_calendarService);
+    }
+
+    private void DisposeService(ICalendarService service)
+    {
+        if (service is ICalendarCacheNotifier source)
+            source.CacheUpdated -= OnCacheUpdated;
+        (service as IDisposable)?.Dispose();
     }
 }

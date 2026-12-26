@@ -17,3 +17,8 @@ public interface ICalendarService
     /// </summary>
     Task ForceRefreshAsync();
 }
+
+internal interface ICalendarCacheNotifier
+{
+    event EventHandler? CacheUpdated;
+}

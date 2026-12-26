@@ -94,6 +94,33 @@ public class TaskbarClockFormatTests
     }
 
     [Fact]
+    public void ClockCacheFollowsTemplatePrecisionAndHandlesTimeGoingBack()
+    {
+        AppSettings settings = new() { TaskbarClockFormat = @"HH:ff\nMD ddd" };
+        TaskbarClockLines first = TaskbarClockTextComposer.Compose(Example, settings);
+        TaskbarClockLines same = TaskbarClockTextComposer.Compose(Example.AddSeconds(30), settings);
+        Assert.Same(first.TimeLine, same.TimeLine);
+        Assert.Equal("18:07", TaskbarClockTextComposer.Compose(Example.AddMinutes(1), settings).TimeLine);
+        settings.TaskbarClockFormat = "HH:ff:ss";
+        TaskbarClockLines precise = TaskbarClockTextComposer.Compose(Example, settings);
+        Assert.Equal("18:06:03", precise.TimeLine);
+        Assert.Same(precise.TimeLine, TaskbarClockTextComposer.Compose(Example.AddMilliseconds(500), settings).TimeLine);
+        Assert.Equal("18:06:04", TaskbarClockTextComposer.Compose(Example.AddSeconds(1), settings).TimeLine);
+        Assert.Equal(precise, TaskbarClockTextComposer.Compose(Example, settings));
+    }
+
+    [Fact]
+    public void CachedMinuteAndLunarDateRollOverIndependentlyOfHeartbeat()
+    {
+        AppSettings settings = new() { TaskbarClockFormat = @"HH:ff\nMD ddd" };
+        DateTime now = new(2023, 3, 22, 23, 59, 59, 500);
+        (TaskbarClockLines current, TaskbarClockLines fallback) = TaskbarClockTextComposer.ComposeForDisplay(now, settings);
+        Assert.Equal(new TaskbarClockLines("23:59", "闰二月初一 周三"), current);
+        Assert.Equal(new TaskbarClockLines("00:00", "闰二月初二 周四"), fallback);
+        Assert.Equal(current, TaskbarClockTextComposer.Compose(now, settings));
+    }
+
+    [Fact]
     public void OnlyFallbackUsesNextMinuteAtMidnight()
     {
         DateTime now = new(2024, 12, 31, 23, 59, 59, 500);

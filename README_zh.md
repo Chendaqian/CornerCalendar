@@ -58,6 +58,8 @@ dotnet build src\CornerCalendar.sln
 dotnet test src\CornerCalendar.sln
 ```
 
+提交拉取请求时，[测试工作流](.github/workflows/test.yml) 会在 Windows 上构建原生时钟并运行托管测试。推送版本标签后，发布流程会先执行同一组检查。检查失败时停止发布。
+
 运行调试版本：
 
 ```powershell

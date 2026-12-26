@@ -57,6 +57,8 @@ dotnet build src\CornerCalendar.sln
 dotnet test src\CornerCalendar.sln
 ```
 
+On pull requests, [the test workflow](.github/workflows/test.yml) builds the native clock and runs the managed test suite on Windows. Release tags run the same checks before packaging. A failed check stops the release.
+
 Run the debug build with:
 
 ```powershell

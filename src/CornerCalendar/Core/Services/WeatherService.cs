@@ -15,130 +15,107 @@ public static class WeatherService
     public const string DefaultWeatherApiUrl = "https://api.open-meteo.com/v1/forecast";
     public const int DefaultWeatherRefreshMinutes = 120;
 
-    private static readonly object CacheSync = new();
-    private static readonly ConcurrentDictionary<string, Task<WeatherInfo?>> RefreshTasks = new();
-    private static readonly Dictionary<string, CachedWeather> Cache = new(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly string CachePath = Path.Combine(
+    private static readonly WeatherCache Cache = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CornerCalendar",
-        "weather-cache.json");
+        "weather-cache.json"));
 
-    private static bool _cacheLoaded;
-
-    public static async Task<WeatherInfo?> GetWeatherAsync(
+    public static Task<WeatherInfo?> GetWeatherAsync(
         string? cityName,
         CancellationToken cancellationToken = default,
         WeatherProviderOptions? providerOptions = null,
         int refreshMinutes = DefaultWeatherRefreshMinutes,
         bool forceRefresh = false)
     {
-        IWeatherProvider provider = WeatherProviderFactory.Create(
-            providerOptions ?? WeatherProviderOptions.Default);
-        string cacheKey = BuildCacheKey(provider.CacheIdentity, cityName);
-        TimeSpan cacheLifetime = GetCacheLifetime(refreshMinutes);
-        CachedWeather? cached = GetCachedWeather(cacheKey);
-        if (!forceRefresh && cached?.Weather != null)
-        {
-            if (DateTime.UtcNow - cached.UpdatedAtUtc >= cacheLifetime)
-            {
-                _ = RefreshWeatherAsync(
-                    provider,
-                    cityName,
-                    cacheKey,
-                    refreshMinutes,
-                    CancellationToken.None,
-                    force: true);
-            }
+        IWeatherProvider provider = WeatherProviderFactory.Create(providerOptions ?? WeatherProviderOptions.Default);
 
-            return cached.Weather;
-        }
-
-        return await RefreshWeatherAsync(
-            provider,
-            cityName,
-            cacheKey,
-            refreshMinutes,
-            cancellationToken,
-            force: true);
+        return Cache.GetWeatherAsync(provider, cityName, refreshMinutes, forceRefresh, cancellationToken);
     }
 
-    /// <summary>
-    /// 后台刷新多个位置。请求并行执行，避免逐个位置等待网络响应。
-    /// </summary>
-    public static async Task RefreshAllAsync(
+    public static Task RefreshAllAsync(
         IEnumerable<string> locations,
         WeatherProviderOptions? providerOptions = null,
         int refreshMinutes = DefaultWeatherRefreshMinutes,
         CancellationToken cancellationToken = default)
     {
-        IWeatherProvider provider = WeatherProviderFactory.Create(
-            providerOptions ?? WeatherProviderOptions.Default);
-        string[] uniqueLocations = locations
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        IWeatherProvider provider = WeatherProviderFactory.Create(providerOptions ?? WeatherProviderOptions.Default);
 
-        Task<WeatherInfo?>[] refreshTasks = uniqueLocations
-            .Select(location =>
-            {
-                string cacheKey = BuildCacheKey(provider.CacheIdentity, location);
-                return RefreshWeatherAsync(
-                    provider,
-                    location,
-                    cacheKey,
-                    refreshMinutes,
-                    cancellationToken,
-                    force: true);
-            })
-            .ToArray();
-
-        await Task.WhenAll(refreshTasks);
+        return Cache.RefreshAllAsync(provider, locations, cancellationToken);
     }
+}
 
-    private static Task<WeatherInfo?> RefreshWeatherAsync(
+internal sealed class WeatherCache(string path)
+{
+    private readonly object _cacheSync = new();
+    private readonly object _fileSync = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task<WeatherInfo?>>> _refreshTasks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CachedWeather> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private bool _cacheLoaded;
+    private bool _dirty;
+
+    public async Task<WeatherInfo?> GetWeatherAsync(
         IWeatherProvider provider,
         string? cityName,
-        string cacheKey,
         int refreshMinutes,
-        CancellationToken cancellationToken,
-        bool force)
+        bool forceRefresh,
+        CancellationToken cancellationToken)
     {
-        return RefreshTasks.GetOrAdd(
-            cacheKey,
-            _ => RefreshWeatherCoreAsync(
-                provider,
-                cityName,
-                cacheKey,
-                refreshMinutes,
-                cancellationToken,
-                force));
+        cancellationToken.ThrowIfCancellationRequested();
+        string cacheKey = BuildCacheKey(provider.CacheIdentity, cityName);
+        CachedWeather? cached = GetCachedWeather(cacheKey);
+        if (!forceRefresh && cached?.Weather != null)
+        {
+            if (DateTime.UtcNow - cached.UpdatedAtUtc >= GetCacheLifetime(refreshMinutes))
+                _ = RefreshWeatherAsync(provider, cityName, cacheKey, persist: true);
+
+            return cached.Weather;
+        }
+
+        return await RefreshWeatherAsync(provider, cityName, cacheKey, persist: true).WaitAsync(cancellationToken);
     }
 
-    private static async Task<WeatherInfo?> RefreshWeatherCoreAsync(
-        IWeatherProvider provider,
-        string? cityName,
-        string cacheKey,
-        int refreshMinutes,
-        CancellationToken cancellationToken,
-        bool force)
+    public async Task RefreshAllAsync(IWeatherProvider provider, IEnumerable<string> locations, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string[] cities = locations.Select(city => city.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        await RefreshBatchAsync(provider, cities).WaitAsync(cancellationToken);
+    }
+
+    private async Task RefreshBatchAsync(IWeatherProvider provider, string[] cities)
+    {
+        await Task.WhenAll(cities.Select(city =>
+            RefreshWeatherAsync(provider, city, BuildCacheKey(provider.CacheIdentity, city), persist: false)));
+        await Task.Run(PersistCache);
+    }
+
+    private Task<WeatherInfo?> RefreshWeatherAsync(
+        IWeatherProvider provider, string? cityName, string cacheKey, bool persist)
+    {
+        // 先登记再发起请求，确保同步完成时也能移除任务。调用方只取消自己的等待。
+        return _refreshTasks.GetOrAdd(cacheKey, key => new Lazy<Task<WeatherInfo?>>(
+            () => RefreshWeatherCoreAsync(provider, cityName, key, persist))).Value;
+    }
+
+    private async Task<WeatherInfo?> RefreshWeatherCoreAsync(
+        IWeatherProvider provider, string? cityName, string cacheKey, bool persist)
     {
         try
         {
-            CachedWeather? cached = GetCachedWeather(cacheKey);
-            if (!force
-                && cached?.Weather != null
-                && DateTime.UtcNow - cached.UpdatedAtUtc < GetCacheLifetime(refreshMinutes))
-                return cached.Weather;
+            using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(1));
+            WeatherInfo? weather = await provider.GetWeatherAsync(cityName, timeout.Token).ConfigureAwait(false);
+            if (weather == null)
+                return null;
 
-            WeatherInfo? weather = await provider.GetWeatherAsync(cityName, cancellationToken);
-            if (weather != null)
-                SaveCachedWeather(cacheKey, weather);
+            EnsureCacheLoaded();
+            lock (_cacheSync)
+            {
+                _cache[cacheKey] = new CachedWeather { UpdatedAtUtc = DateTime.UtcNow, Weather = weather };
+                _dirty = true;
+            }
+            if (persist)
+                await Task.Run(PersistCache).ConfigureAwait(false);
 
             return weather;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
         }
         catch (Exception ex)
         {
@@ -147,7 +124,7 @@ public static class WeatherService
         }
         finally
         {
-            RefreshTasks.TryRemove(cacheKey, out _);
+            _refreshTasks.TryRemove(cacheKey, out _);
         }
     }
 
@@ -157,47 +134,48 @@ public static class WeatherService
     private static TimeSpan GetCacheLifetime(int refreshMinutes)
         => TimeSpan.FromMinutes(refreshMinutes is 30 or 60 or 120 or 240
             ? refreshMinutes
-            : DefaultWeatherRefreshMinutes);
+            : WeatherService.DefaultWeatherRefreshMinutes);
 
-    private static CachedWeather? GetCachedWeather(string cacheKey)
+    private CachedWeather? GetCachedWeather(string cacheKey)
     {
         EnsureCacheLoaded();
-        lock (CacheSync)
-            return Cache.TryGetValue(cacheKey, out CachedWeather? cached) ? cached : null;
+        lock (_cacheSync)
+            return _cache.TryGetValue(cacheKey, out CachedWeather? cached) ? cached : null;
     }
 
-    private static void SaveCachedWeather(string cacheKey, WeatherInfo weather)
+    private void PersistCache()
     {
-        EnsureCacheLoaded();
-        lock (CacheSync)
+        lock (_fileSync)
         {
-            Cache[cacheKey] = new CachedWeather
+            Dictionary<string, CachedWeather> snapshot;
+            lock (_cacheSync)
             {
-                UpdatedAtUtc = DateTime.UtcNow,
-                Weather = weather
-            };
+                if (!_dirty)
+                    return;
+
+                snapshot = new(_cache, StringComparer.OrdinalIgnoreCase);
+                _dirty = false;
+            }
 
             try
             {
-                string? directory = Path.GetDirectoryName(CachePath);
-                if (!string.IsNullOrEmpty(directory))
-                    Directory.CreateDirectory(directory);
-
-                string json = JsonSerializer.Serialize(Cache, new JsonSerializerOptions { WriteIndented = true });
-                string tempPath = CachePath + ".tmp";
-                File.WriteAllText(tempPath, json);
-                File.Move(tempPath, CachePath, overwrite: true);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                string tempPath = path + ".tmp";
+                File.WriteAllText(tempPath, JsonSerializer.Serialize(snapshot));
+                File.Move(tempPath, path, overwrite: true);
             }
             catch (Exception ex)
             {
+                lock (_cacheSync)
+                    _dirty = true;
                 System.Diagnostics.Debug.WriteLine($"CornerCalendar: Failed to save weather cache: {ex.Message}");
             }
         }
     }
 
-    private static void EnsureCacheLoaded()
+    private void EnsureCacheLoaded()
     {
-        lock (CacheSync)
+        lock (_cacheSync)
         {
             if (_cacheLoaded)
                 return;
@@ -205,10 +183,10 @@ public static class WeatherService
             _cacheLoaded = true;
             try
             {
-                if (!File.Exists(CachePath))
+                if (!File.Exists(path))
                     return;
 
-                string json = File.ReadAllText(CachePath);
+                string json = File.ReadAllText(path);
                 Dictionary<string, CachedWeather>? saved = JsonSerializer.Deserialize<Dictionary<string, CachedWeather>>(json);
                 if (saved == null)
                     return;
@@ -216,7 +194,7 @@ public static class WeatherService
                 foreach ((string key, CachedWeather value) in saved)
                 {
                     if (value.Weather != null)
-                        Cache[key] = value;
+                        _cache[key] = value;
                 }
             }
             catch (Exception ex)

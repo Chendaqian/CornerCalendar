@@ -14,9 +14,14 @@ namespace CornerCalendar.Core.Services;
 /// <summary>
 /// ICS 日历订阅服务 —— 从指定 URL 或本地 .ics 文件读取并解析事件
 /// </summary>
-public class IcsCalendarService : ICalendarService, IDisposable
+public class IcsCalendarService : ICalendarService, ICalendarCacheNotifier, IDisposable
 {
+    private static readonly SemaphoreSlim DownloadSlots = new(4);
     private readonly string _icsUrl;
+    private bool _disposed;
+
+    public event EventHandler? CacheUpdated;
+
     private readonly bool _isLocalFile;
     private readonly string? _localFilePath;
     private readonly int _refreshMinutes;
@@ -39,17 +44,18 @@ public class IcsCalendarService : ICalendarService, IDisposable
     {
     }
 
-    internal IcsCalendarService(string icsUrl, int refreshMinutes, string calendarName, string color, bool compactFixedEvents)
+    internal IcsCalendarService(string icsUrl, int refreshMinutes, string calendarName, string color,
+        bool compactFixedEvents, HttpMessageHandler? handler = null)
     {
         _icsUrl = icsUrl ?? throw new ArgumentNullException(nameof(icsUrl));
         _isLocalFile = TryGetLocalFilePath(_icsUrl, out string localFilePath);
         _localFilePath = _isLocalFile ? localFilePath : null;
-        _refreshMinutes = refreshMinutes;
+        _refreshMinutes = Math.Max(1, refreshMinutes);
         _calendarName = calendarName;
         _color = color;
         _compactFixedEvents = compactFixedEvents;
 
-        HttpClientHandler handler = new HttpClientHandler
+        handler ??= new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         };
@@ -69,6 +75,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
 
     public async Task<List<CornerCalendarEvent>> GetEventsAsync(DateTime start, DateTime end)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         await EnsureCacheAsync();
 
         CalendarSnapshot? snapshot = _cachedCalendar;
@@ -118,6 +125,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
 
     public async Task ForceRefreshAsync()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_isLocalFile)
         {
             await RefreshFromLocalFileAsync(force: true);
@@ -151,14 +159,15 @@ public class IcsCalendarService : ICalendarService, IDisposable
             await LoadFromDiskCacheAsync();
         }
 
+        if (_disposed)
+            return;
+
         // 3. 已有数据（内存或磁盘），检查是否需要后台刷新
         // （_refreshLock 保证同一时刻只有一个刷新在途；并发调用进入锁后会命中新鲜度复查而立即跳过）
         if (_cachedCalendar != null)
         {
-            if ((DateTime.Now - _lastRefreshTime).TotalMinutes >= _refreshMinutes)
-            {
-                _ = RefreshFromNetworkAsync(); // 后台刷新，不阻塞
-            }
+            if (_refreshLock.CurrentCount > 0 && (DateTime.Now - _lastRefreshTime).TotalMinutes >= _refreshMinutes)
+                _ = RefreshFromNetworkAsync(notify: true);
             return;
         }
 
@@ -266,7 +275,7 @@ public class IcsCalendarService : ICalendarService, IDisposable
     /// 从网络下载并更新缓存（内存 + 磁盘）。
     /// 信号量保证同一时刻只有一个刷新在途，避免并发下载写坏同一磁盘缓存文件。
     /// </summary>
-    private async Task RefreshFromNetworkAsync(bool force = false)
+    private async Task RefreshFromNetworkAsync(bool force = false, bool notify = false)
     {
         await _refreshLock.WaitAsync();
         try
@@ -276,7 +285,13 @@ public class IcsCalendarService : ICalendarService, IDisposable
                 (DateTime.Now - _lastRefreshTime).TotalMinutes < _refreshMinutes)
                 return;
 
+            if (_disposed)
+                return;
+
             string icsContent = await DownloadIcsAsync();
+            if (_disposed)
+                return;
+
             CalendarSnapshot? calendar = ParseIcsContent(icsContent);
 
             if (calendar != null)
@@ -296,13 +311,15 @@ public class IcsCalendarService : ICalendarService, IDisposable
                 }
 
                 Debug.WriteLine("CornerCalendar: ICS refreshed from network");
+                if (notify && !_disposed)
+                    CacheUpdated?.Invoke(this, EventArgs.Empty);
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"CornerCalendar: Network refresh failed: {ex.Message}");
             // 保留旧缓存（如果有）
-            if (_cachedCalendar == null)
+            if (_cachedCalendar == null && !_disposed)
                 throw;
         }
         finally
@@ -316,9 +333,18 @@ public class IcsCalendarService : ICalendarService, IDisposable
     /// </summary>
     private async Task<string> DownloadIcsAsync()
     {
-        using HttpResponseMessage response = await _httpClient.GetAsync(_icsUrl);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        await DownloadSlots.WaitAsync();
+        try
+        {
+            using HttpResponseMessage response = await _httpClient.GetAsync(_icsUrl);
+            response.EnsureSuccessStatusCode();
+
+            return await response.Content.ReadAsStringAsync();
+        }
+        finally
+        {
+            DownloadSlots.Release();
+        }
     }
 
     private static bool TryGetLocalFilePath(string value, out string localFilePath)
@@ -518,8 +544,19 @@ public class IcsCalendarService : ICalendarService, IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        CacheUpdated = null;
         _cachedCalendar = null;
         _httpClient.Dispose();
+        _ = DisposeRefreshLockAsync();
+    }
+
+    private async Task DisposeRefreshLockAsync()
+    {
+        await _refreshLock.WaitAsync();
         _refreshLock.Dispose();
     }
 }

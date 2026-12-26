@@ -141,7 +141,8 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <local:DayCell DayData="{Binding}" />
+                    <local:DayCell DayData="{Binding}"
+                                   SelectedDate="{Binding DataContext.SelectedDate, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
             </ItemsControl>

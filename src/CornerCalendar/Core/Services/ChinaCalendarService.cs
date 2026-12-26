@@ -9,7 +9,7 @@ public sealed record BuiltInIcsSource(string Name, string Url);
 /// YangH9/ChinaCalendar 远程 ICS 数据源。
 /// 数据地址和类型以其 README 中公开的订阅文件为准，不在程序中内置年度节假日数据。
 /// </summary>
-public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataProvider, IDisposable
+public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataProvider, ICalendarCacheNotifier, IDisposable
 {
     public const string HolidayUrl = "https://yangh9.github.io/ChinaCalendar/cal_holiday.ics";
     public const string FestivalUrl = "https://yangh9.github.io/ChinaCalendar/cal_festival.ics";
@@ -40,7 +40,15 @@ public sealed class ChinaCalendarService : ICalendarService, IChinaCalendarDataP
         _festival = new IcsCalendarService(FestivalUrl, refreshMinutes, FestivalCalendarName, "#E74856", compactFixedEvents: true);
         _solarTerm = new IcsCalendarService(SolarTermUrl, refreshMinutes, SolarTermCalendarName, "#107C10", compactFixedEvents: true);
         _lunar = new IcsCalendarService(LunarUrl, refreshMinutes, LunarCalendarName, "#8764B8", compactFixedEvents: true);
+        _holiday.CacheUpdated += OnCacheUpdated;
+        _festival.CacheUpdated += OnCacheUpdated;
+        _solarTerm.CacheUpdated += OnCacheUpdated;
+        _lunar.CacheUpdated += OnCacheUpdated;
     }
+
+    public event EventHandler? CacheUpdated;
+
+    private void OnCacheUpdated(object? sender, EventArgs e) => CacheUpdated?.Invoke(this, e);
 
     public async Task<List<CalendarEvent>> GetEventsAsync(DateTime start, DateTime end)
     {

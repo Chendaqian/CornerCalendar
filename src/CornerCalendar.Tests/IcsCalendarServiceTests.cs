@@ -1,6 +1,7 @@
 using CornerCalendar.Core.Models;
 using CornerCalendar.Core.Services;
 using System.IO;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using Xunit;
@@ -9,6 +10,61 @@ namespace CornerCalendar.Tests;
 
 public class IcsCalendarServiceTests
 {
+    [Fact]
+    public async Task ExpiredCacheReturnsImmediatelyThenNotifiesAfterOneSharedDownload()
+    {
+        const string ics = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//CornerCalendar Tests//EN
+        BEGIN:VEVENT
+        UID:refresh-test@cornercalendar
+        DTSTART;VALUE=DATE:20270310
+        DTEND;VALUE=DATE:20270311
+        SUMMARY:旧内容
+        END:VEVENT
+        END:VCALENDAR
+        """;
+        string url = $"https://example.invalid/{Guid.NewGuid():N}.ics";
+        string path = GetCachePath(url);
+        DateTime start = new(2027, 3, 10);
+        DateTime end = start.AddDays(1);
+        using PendingFeed handler = new();
+        using IcsCalendarService source = new(url, 30, "测试", "#0078D4", false, handler);
+        TaskCompletionSource updated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.CacheUpdated += (_, _) => updated.TrySetResult();
+        try
+        {
+            await File.WriteAllTextAsync(path, ics, Encoding.UTF8);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+            Assert.Equal("旧内容", Assert.Single(await source.GetEventsAsync(start, end).WaitAsync(TimeSpan.FromSeconds(3))).Title);
+            Assert.Equal("旧内容", Assert.Single(await source.GetEventsAsync(start, end)).Title);
+            Assert.False(updated.Task.IsCompleted);
+            handler.Content.SetResult(ics.Replace("旧内容", "新内容"));
+            await updated.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal("新内容", Assert.Single(await source.GetEventsAsync(start, end)).Title);
+            Assert.Equal(1, handler.Calls);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class PendingFeed : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        public TaskCompletionSource<string> Content { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Calls++;
+            string body = await Content.Task.WaitAsync(cancellationToken);
+
+            return new HttpResponseMessage { Content = new StringContent(body) };
+        }
+    }
+
     [Fact]
     public async Task 可以直接读取本地ICS文件()
     {

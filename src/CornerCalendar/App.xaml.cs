@@ -435,10 +435,10 @@ public partial class App : Application
         }
     }
 
-    public static void RefreshCalendarSettings()
+    public static void RefreshCalendarSettings(bool reloadData = true, bool reloadSubscriptions = false)
     {
         if (Current is App app)
-            app._popup?.RefreshSettings();
+            app._popup?.RefreshSettings(reloadData, reloadSubscriptions);
     }
 
     /// <summary>
@@ -459,8 +459,8 @@ public partial class App : Application
         if (Current is not App app)
             return;
 
-        app._popup?.RefreshWeatherSettings();
         app.RestartWeatherBackgroundRefresh();
+        app._popup?.RefreshWeatherSettings();
     }
 
     // 菜单项矢量图标（24x24 视口的 Path 数据：齿轮 / 电源）

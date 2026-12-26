@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace CornerCalendar.Views.Controls;
 
@@ -82,7 +81,6 @@ public partial class MonthCalendar : UserControl
         {
             BindViewModel(vm);
             UpdateWeekHeaders(vm.WeekStartDay);
-            vm.SelectDate(DateTime.Today);
         }
     }
 
@@ -119,78 +117,24 @@ public partial class MonthCalendar : UserControl
             return;
 
         if (_viewModel != null)
-        {
             _viewModel.CalendarDays.CollectionChanged -= OnCalendarDaysChanged;
-            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        }
 
         _viewModel = vm;
         CalendarGrid.ItemsSource = vm.CalendarDays;
         vm.CalendarDays.CollectionChanged += OnCalendarDaysChanged;
-        vm.PropertyChanged += OnViewModelPropertyChanged;
         UpdateWeekNumbers(vm.CalendarDays);
         ApplyWeekNumberVisibility();
-        ScheduleSelectionUpdate();
     }
 
     private void OnCalendarDaysChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (_viewModel != null)
-        {
             UpdateWeekNumbers(_viewModel.CalendarDays);
-            ScheduleSelectionUpdate();
-        }
-    }
-
-    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(CalendarViewModel.SelectedDate)
-            or nameof(CalendarViewModel.SelectedDayIndex))
-        {
-            ScheduleSelectionUpdate();
-        }
-    }
-
-    private void ScheduleSelectionUpdate()
-    {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ApplySelection));
-    }
-
-    private void ApplySelection()
-    {
-        if (_viewModel == null)
-            return;
-
-        CalendarGrid.UpdateLayout();
-        ClearAllSelections();
-
-        foreach (DayCell dayCell in FindDescendants<DayCell>(CalendarGrid))
-        {
-            if (dayCell.DayData?.Date.Date == _viewModel.SelectedDate.Date)
-            {
-                dayCell.IsSelected = true;
-                break;
-            }
-        }
-    }
-
-    private static IEnumerable<T> FindDescendants<T>(DependencyObject parent)
-        where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match)
-                yield return match;
-
-            foreach (T descendant in FindDescendants<T>(child))
-                yield return descendant;
-        }
     }
 
     private void UpdateWeekNumbers(IReadOnlyList<CalendarDay> days)
     {
-        List<WeekNumberInfo> weekNumbers = new();
+        List<WeekNumberInfo> weekNumbers = new(6);
         for (int row = 0; row < 6; row++)
         {
             int index = row * 7;
@@ -231,13 +175,6 @@ public partial class MonthCalendar : UserControl
         DayCell? dayCell = FindAncestor<DayCell>(hitResult.VisualHit);
         if (dayCell?.DayData is { } dayData && DataContext is CalendarViewModel vm)
         {
-            // 清除所有选中状态
-            ClearAllSelections();
-
-            // 选中当前
-            dayCell.IsSelected = true;
-
-            // 更新 ViewModel
             vm.SelectDate(dayData.Date);
             DateClicked?.Invoke(dayData);
         }
@@ -252,29 +189,5 @@ public partial class MonthCalendar : UserControl
             current = VisualTreeHelper.GetParent(current);
         }
         return null;
-    }
-
-    /// <summary>
-    /// 清除所有 DayCell 的选中状态
-    /// </summary>
-    private void ClearAllSelections()
-    {
-        ClearAllSelectionsRecursive(CalendarGrid);
-    }
-
-    private void ClearAllSelectionsRecursive(DependencyObject parent)
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
-            if (child is DayCell dayCell)
-            {
-                dayCell.IsSelected = false;
-            }
-            else
-            {
-                ClearAllSelectionsRecursive(child);
-            }
-        }
     }
 }

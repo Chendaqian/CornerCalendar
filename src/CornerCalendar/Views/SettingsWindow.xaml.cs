@@ -1593,11 +1593,11 @@ public partial class SettingsWindow : Window
             }
         }
 
+        SettingsChanges changes = new(_settings);
+        bool startupChanged = _settings.AutoStartup != (AutoStartupCheckBox.IsChecked == true);
+
         // #1 颜色主题
         _settings.ThemeMode = (ThemeMode)ThemeComboBox.SelectedIndex;
-
-        // 立即应用主题切换
-        ThemeHelper.ApplyTheme(_settings.ThemeMode);
 
         // #2 字体大小
         _settings.FontSizeOffset = (int)FontSizeSlider.Value;
@@ -1607,7 +1607,8 @@ public partial class SettingsWindow : Window
 
         // #3 开机自启动
         _settings.AutoStartup = AutoStartupCheckBox.IsChecked == true;
-        ApplyAutoStartup(_settings.AutoStartup);
+        if (startupChanged || StartupHelper.IsEnabled() != _settings.AutoStartup)
+            ApplyAutoStartup(_settings.AutoStartup);
 
         _settings.IcsUrls = _icsUrls.Select(u => u.FullUrl).ToList();
         _settings.IcsAliases = _icsUrls.Select(u => u.Alias ?? "").ToList();
@@ -1705,10 +1706,17 @@ public partial class SettingsWindow : Window
         _settings.Save();
         if (autoCheckUpdatesChanged)
             App.ApplyUpdateCheckSettings();
-        App.ApplyRunnerSettings();
-        App.ApplyTaskbarClockSettings();
-        App.RefreshCalendarSettings();
-        App.RefreshWeatherSettings();
+        if (changes.Runner)
+            App.ApplyRunnerSettings();
+        if (changes.Clock)
+            App.ApplyTaskbarClockSettings();
+        if (changes.Theme)
+            ThemeHelper.ApplyTheme(_settings.ThemeMode);
+        bool calendarChanged = changes.Calendar;
+        if (changes.Appearance || calendarChanged)
+            App.RefreshCalendarSettings(calendarChanged, changes.Subscriptions);
+        if (changes.Weather)
+            App.RefreshWeatherSettings();
 
         if (closeWindow)
             Close();

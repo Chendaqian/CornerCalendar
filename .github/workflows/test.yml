@@ -1,0 +1,26 @@
+name: Tests
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 构建原生时钟和运行托管测试
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & pwsh -NoProfile -File scripts\build-taskbar-clock-hook.ps1 -Configuration Release
+          if ($LASTEXITCODE -ne 0) { throw "原生构建失败，退出码 $LASTEXITCODE" }
+          & dotnet test src\CornerCalendar.Tests\CornerCalendar.Tests.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw "回归测试失败，退出码 $LASTEXITCODE" }

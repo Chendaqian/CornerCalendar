@@ -29,18 +29,20 @@ public partial class DayCell : UserControl
     }
 
     /// <summary>
-    /// 是否被选中
+    /// 当前月历选中的日期
     /// </summary>
-    public static readonly DependencyProperty IsSelectedProperty =
+    public static readonly DependencyProperty SelectedDateProperty =
         DependencyProperty.Register(
-            nameof(IsSelected), typeof(bool), typeof(DayCell),
-            new PropertyMetadata(false, OnIsSelectedChanged));
+            nameof(SelectedDate), typeof(DateTime), typeof(DayCell),
+            new PropertyMetadata(DateTime.MinValue, OnSelectedDateChanged));
 
-    public bool IsSelected
+    public DateTime SelectedDate
     {
-        get => (bool)GetValue(IsSelectedProperty);
-        set => SetValue(IsSelectedProperty, value);
+        get => (DateTime)GetValue(SelectedDateProperty);
+        set => SetValue(SelectedDateProperty, value);
     }
+
+    private bool IsSelected => DayData?.Date.Date == SelectedDate.Date;
 
     /// <summary>
     /// 日期被点击时触发的事件
@@ -146,10 +148,10 @@ public partial class DayCell : UserControl
         }
     }
 
-    private static void OnIsSelectedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnSelectedDateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         DayCell cell = (DayCell)d;
-        if (cell.DayData is not { } day)
+        if (cell.DayData is not { } day || (day.Date != ((DateTime)e.OldValue).Date && !cell.IsSelected))
             return;
 
         UpdateDayState(cell, day);

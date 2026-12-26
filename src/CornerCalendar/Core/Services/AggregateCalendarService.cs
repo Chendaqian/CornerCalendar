@@ -6,39 +6,58 @@ namespace CornerCalendar.Core.Services;
 /// <summary>
 /// 聚合日历服务 —— 合并多个数据源的事件
 /// </summary>
-public class AggregateCalendarService : ICalendarService, IChinaCalendarDataProvider, IDisposable
+public class AggregateCalendarService : ICalendarService, IChinaCalendarDataProvider, ICalendarCacheNotifier, IDisposable
 {
     private readonly List<ICalendarService> _services;
 
     public AggregateCalendarService(params ICalendarService[] services)
     {
         _services = services.ToList();
+        foreach (ICalendarCacheNotifier source in _services.OfType<ICalendarCacheNotifier>())
+            source.CacheUpdated += OnCacheUpdated;
     }
+
+    public event EventHandler? CacheUpdated;
+
+    private void OnCacheUpdated(object? sender, EventArgs e) => CacheUpdated?.Invoke(this, e);
 
     public async Task<List<CalendarEvent>> GetEventsAsync(DateTime start, DateTime end)
     {
-        List<CalendarEvent> allEvents = new List<CalendarEvent>();
-        int failedCount = 0;
-
-        foreach (ICalendarService service in _services)
+        List<CalendarEvent>?[] results = new List<CalendarEvent>?[_services.Count];
+        await RunBoundedAsync(async (service, index) =>
         {
+            results[index] = await service.GetEventsAsync(start, end);
+        });
+        if (results.Length > 0 && results.All(result => result == null))
+            throw new InvalidOperationException("所有日历数据源均加载失败");
+
+        return results.OfType<List<CalendarEvent>>()
+            .SelectMany(events => events)
+            .OrderBy(item => item.StartTime)
+            .ToList();
+    }
+
+    private async Task RunBoundedAsync(Func<ICalendarService, int, Task> query)
+    {
+        using SemaphoreSlim slots = new(3);
+        async Task QueryOneAsync(ICalendarService service, int index)
+        {
+            await slots.WaitAsync();
             try
             {
-                List<CalendarEvent> events = await service.GetEventsAsync(start, end);
-                allEvents.AddRange(events);
+                await query(service, index);
             }
             catch (Exception ex)
             {
-                failedCount++;
                 Debug.WriteLine($"CornerCalendar: Service {service.GetType().Name} failed: {ex.Message}");
+            }
+            finally
+            {
+                slots.Release();
             }
         }
 
-        // 全部数据源都失败时向上抛错，让 UI 能显示错误状态（部分失败仍返回可用数据）
-        if (_services.Count > 0 && failedCount == _services.Count)
-            throw new InvalidOperationException("所有日历数据源均加载失败");
-
-        return allEvents.OrderBy(e => e.StartTime).ToList();
+        await Task.WhenAll(_services.Select(QueryOneAsync));
     }
 
     public async Task<IReadOnlyDictionary<DateTime, ChinaCalendarDayInfo>> GetDayInfoAsync(
@@ -87,23 +106,15 @@ public class AggregateCalendarService : ICalendarService, IChinaCalendarDataProv
         return merged;
     }
 
-    public async Task ForceRefreshAsync()
-    {
-        foreach (ICalendarService service in _services)
-        {
-            try
-            {
-                await service.ForceRefreshAsync();
-            }
-            catch { }
-        }
-    }
+    public Task ForceRefreshAsync() => RunBoundedAsync((service, _) => service.ForceRefreshAsync());
 
     public void Dispose()
     {
         // 释放各数据源持有的资源（如 ICS 服务的 HttpClient）
         foreach (ICalendarService service in _services)
         {
+            if (service is ICalendarCacheNotifier source)
+                source.CacheUpdated -= OnCacheUpdated;
             (service as IDisposable)?.Dispose();
         }
     }
