@@ -274,6 +274,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <TextBlock Grid.Column="0"
@@ -284,7 +285,7 @@
                                    VerticalAlignment="Center" />
 
                         <!-- 刷新按钮 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1"
+                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="2"
                                 x:Name="RefreshButton"
 
                                 BorderThickness="0"
@@ -295,8 +296,27 @@
                             <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource RefreshIconGeometry}" />
                         </Button>
 
+                        <!-- 新闻按钮：打开独立新闻浮窗，不随主面板收起而隐藏 -->
+                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1"
+                                x:Name="RssButton"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Click="OnRssClick"
+                                ToolTip="打开新闻"
+                                Margin="4,0,0,0">
+                            <Grid Width="14" Height="14"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Style="{StaticResource ActionIconStyle}"
+                                      Data="{StaticResource RssIconGeometry}" />
+                                <Ellipse Width="2.1" Height="2.1"
+                                         Margin="-0.175,0,0,-0.175"
+                                         HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                         Fill="{DynamicResource TextSecondaryBrush}" />
+                            </Grid>
+                        </Button>
+
                         <!-- 森日程开关 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="2"
+                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
                                 x:Name="SenScheduleButton"
 
                                 BorderThickness="0"
@@ -314,7 +334,7 @@
                         </Button>
 
                         <!-- 齿轮图标按钮 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
+                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="4"
                                 x:Name="SettingsButton"
 
                                 BorderThickness="0"
@@ -326,7 +346,7 @@
                         </Button>
 
                         <!-- 关闭按钮：只有显式点击这里才隐藏主窗口 -->
-                        <Button Grid.Column="4"
+                        <Button Grid.Column="5"
                                 x:Name="ClosePopupButton"
                                 Style="{StaticResource IconButtonStyle}"
                                 Click="OnClosePopupClick"

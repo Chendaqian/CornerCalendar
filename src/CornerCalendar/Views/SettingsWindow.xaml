@@ -196,6 +196,7 @@
                     <ListBoxItem x:Name="SenScheduleCategoryItem" Content="森日程" Visibility="Collapsed" />
                     <ListBoxItem Content="节日" />
                     <ListBoxItem Content="天气" />
+                    <ListBoxItem Content="新闻" />
                     <ListBoxItem Content="今昔" />
                     <ListBoxItem Content="跑者" />
                     <ListBoxItem Content="关于" />
@@ -1013,6 +1014,138 @@
                                 BorderBrush="{DynamicResource SeparatorBrush}"
                                 BorderThickness="1" CornerRadius="6" Padding="12,10">
                             <TextBlock Text="天气数据来自所选数据源；自动定位使用公网 IP，城市名称通过地理编码转换为坐标。和风天气需要在控制台创建项目与 JWT 凭据。"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 新闻 -->
+                    <StackPanel x:Name="NewsPanel" Visibility="Collapsed">
+                        <TextBlock Text="新闻"
+                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,20" />
+
+                        <TextBlock Text="订阅 RSS 或 Atom 源，在独立的新闻浮窗中浏览标题、摘要和链接。新闻浮窗不会随主日历收起而隐藏。"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,0,0,20" />
+
+                        <TextBlock Text="刷新间隔" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <ComboBox x:Name="RssRefreshCombo"
+                                  Margin="0,0,0,24"
+                                  Padding="8,6"
+                                  SelectedIndex="0"
+                                  HorizontalAlignment="Left"
+                                  MinWidth="160">
+                            <ComboBoxItem Content="30 分钟" />
+                            <ComboBoxItem Content="60 分钟" />
+                            <ComboBoxItem Content="120 分钟" />
+                            <ComboBoxItem Content="240 分钟" />
+                        </ComboBox>
+
+                        <TextBlock Text="订阅源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock Text="最多添加 20 个订阅。别名可选，留空时使用订阅源标题；修改别名后点击“应用”或“保存”。"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="别名" Margin="0,0,8,0"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="订阅地址"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Grid>
+                        <ItemsControl x:Name="RssSubscriptionList" Margin="0,0,0,4">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
+                                                 Padding="8,6"
+                                                 Margin="0,0,8,0"
+                                                 ToolTip="来源显示名称，留空时使用订阅源标题" />
+                                        <TextBox Grid.Column="1"
+                                                 Text="{Binding Url}"
+                                                 IsReadOnly="True"
+                                                 IsReadOnlyCaretVisible="True"
+                                                 Padding="8,6"
+                                                 Background="{DynamicResource SurfaceBrush}"
+                                                 ToolTip="{Binding Url}" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource IconButtonStyle}"
+                                                Padding="0" Margin="6,0,0,0"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                Click="OnRemoveRssSubscription"
+                                                Tag="{Binding}"
+                                                ToolTip="删除订阅">
+                                            <Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14"
+                                                  Data="{StaticResource CloseIconGeometry}" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="RssSubscriptionEmptyText"
+                                   Text="尚未添加订阅源。可以在下方添加 IT 之家等网站的 RSS 或 Atom 地址。"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                        <TextBlock Text="添加订阅" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,8" />
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                <TextBlock Text="订阅地址（RSS / Atom）"
+                                           FontSize="{DynamicResource FontSizeFootnote}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,4" />
+                                <TextBox x:Name="NewRssUrlTextBox" Padding="8,6"
+                                         ToolTip="例如 https://www.ithome.com/rss/" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                <TextBlock Text="别名（可选）"
+                                           FontSize="{DynamicResource FontSizeFootnote}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,4" />
+                                <TextBox x:Name="NewRssAliasTextBox" Padding="8,6"
+                                         ToolTip="来源显示名称，留空时使用订阅源标题" />
+                            </StackPanel>
+                            <Button Grid.Column="2"
+                                    x:Name="AddRssSubscriptionButton"
+                                    Content="添加订阅"
+                                    Padding="12,6"
+                                    VerticalAlignment="Bottom"
+                                    Background="{DynamicResource TodayAccentBrush}"
+                                    Foreground="{DynamicResource TextOnAccentBrush}"
+                                    BorderThickness="0"
+                                    FontWeight="SemiBold"
+                                    Cursor="Hand"
+                                    Click="OnAddRssSubscription" />
+                        </Grid>
+
+                        <Border Background="{DynamicResource HoverBrush}"
+                                BorderBrush="{DynamicResource SeparatorBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="12,10">
+                        <TextBlock Text="每个订阅源支持 RSS 0.9x / 1.0 / 2.0 和 Atom。新闻会缓存到本机，单个源刷新失败时保留上一次内容并显示错误；新闻摘要仅显示文字，不加载远程图片。"
                                        FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" />

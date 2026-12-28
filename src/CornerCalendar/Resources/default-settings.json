@@ -8,6 +8,8 @@
   "IcsUrls": [],
   "IcsAliases": [],
   "IcsRefreshMinutes": 120,
+  "RssSubscriptions": [],
+  "RssRefreshMinutes": 30,
   "SenScheduleFeatureVisible": false,
   "SenScheduleEnabled": true,
   "ShowSenSchedule": true,

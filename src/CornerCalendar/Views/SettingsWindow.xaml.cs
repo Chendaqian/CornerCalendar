@@ -29,6 +29,15 @@ public class IcsUrlItem
 }
 
 /// <summary>
+/// 新闻订阅列表项；别名可直接编辑，地址在添加时已完成规范化。
+/// </summary>
+public class RssSubscriptionItem
+{
+    public string Url { get; set; } = "";
+    public string Alias { get; set; } = "";
+}
+
+/// <summary>
 /// 天气位置设置项。City 为空时表示使用当前公网 IP 自动定位。
 /// </summary>
 public class WeatherLocationItem
@@ -88,6 +97,7 @@ public partial class SettingsWindow : Window
     private bool _initialized = false;
     private readonly List<IcsUrlItem> _icsUrls = new();
     private IcsUrlItem? _selectedIcsUrl;
+    private readonly ObservableCollection<RssSubscriptionItem> _rssSubscriptions = new();
     private readonly List<SenScheduleIteration> _senSchedules = new();
     private SenScheduleIteration? _senDragItem;
     private Point _senDragStartPoint;
@@ -103,6 +113,7 @@ public partial class SettingsWindow : Window
     private static readonly string[] FontSizeLabels = { "最小", "较小", "标准", "较大", "最大" };
     private static readonly int[] IcsRefreshValues = { 10, 30, 60, 120 };
     private static readonly int[] WeatherRefreshValues = { 30, 60, 120, 240 };
+    private static readonly int[] RssRefreshValues = { 30, 60, 120, 240 };
 
     private static readonly string[] SubscriptionColors = {
         "#FF6D00", "#0078D4", "#E91E63", "#00897B", "#7B1FA2", "#C62828", "#2E7D32", "#F57F17"
@@ -113,6 +124,7 @@ public partial class SettingsWindow : Window
         _settings = AppSettings.Load();
 
         InitializeComponent();
+        RssSubscriptionList.ItemsSource = _rssSubscriptions;
 
         _clockPreviewTimer.Tick += (_, _) => UpdateClockPreview();
         ClockFormatPreview.IsVisibleChanged += (_, _) =>
@@ -200,6 +212,25 @@ public partial class SettingsWindow : Window
         UpdateWeatherProviderPanels();
         int weatherRefreshIndex = Array.IndexOf(WeatherRefreshValues, _settings.WeatherRefreshMinutes);
         WeatherRefreshCombo.SelectedIndex = weatherRefreshIndex >= 0 ? weatherRefreshIndex : 2;
+
+        _rssSubscriptions.Clear();
+        HashSet<string> rssUrls = new(StringComparer.Ordinal);
+        foreach (RssSubscription subscription in _settings.RssSubscriptions ?? new List<RssSubscription>())
+        {
+            if (_rssSubscriptions.Count >= RssNewsService.MaxSubscriptions)
+                break;
+            if (!RssSubscription.TryNormalizeUrl(subscription.Url, out string normalizedUrl)
+                || !rssUrls.Add(normalizedUrl))
+                continue;
+            _rssSubscriptions.Add(new RssSubscriptionItem
+            {
+                Url = normalizedUrl,
+                Alias = subscription.Alias?.Trim() ?? ""
+            });
+        }
+        RefreshRssSubscriptionList();
+        int rssRefreshIndex = Array.IndexOf(RssRefreshValues, _settings.RssRefreshMinutes);
+        RssRefreshCombo.SelectedIndex = rssRefreshIndex >= 0 ? rssRefreshIndex : 0;
 
         ShowHistoryTodayCheckBox.IsChecked = _settings.ShowHistoryToday;
         HashSet<string> historyCategories = (_settings.HistoryCategories ?? new List<string>())
@@ -706,6 +737,58 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void RefreshRssSubscriptionList()
+    {
+        RssSubscriptionEmptyText.Visibility = _rssSubscriptions.Count == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        AddRssSubscriptionButton.IsEnabled = _rssSubscriptions.Count < RssNewsService.MaxSubscriptions;
+    }
+
+    private void OnAddRssSubscription(object sender, RoutedEventArgs e)
+    {
+        if (_rssSubscriptions.Count >= RssNewsService.MaxSubscriptions)
+        {
+            MessageBox.Show($"最多添加 {RssNewsService.MaxSubscriptions} 个新闻订阅源", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!RssSubscription.TryNormalizeUrl(NewRssUrlTextBox.Text, out string normalizedUrl))
+        {
+            MessageBox.Show("请输入有效的 RSS 或 Atom 订阅地址（以 http:// 或 https:// 开头）", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (_rssSubscriptions.Any(item =>
+                string.Equals(item.Url, normalizedUrl, StringComparison.Ordinal)))
+        {
+            MessageBox.Show("该订阅地址已存在", "提示",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _rssSubscriptions.Add(new RssSubscriptionItem
+        {
+            Url = normalizedUrl,
+            Alias = NewRssAliasTextBox.Text.Trim()
+        });
+        RefreshRssSubscriptionList();
+        NewRssUrlTextBox.Text = "";
+        NewRssAliasTextBox.Text = "";
+        NewRssUrlTextBox.Focus();
+    }
+
+    private void OnRemoveRssSubscription(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is RssSubscriptionItem item)
+        {
+            _rssSubscriptions.Remove(item);
+            RefreshRssSubscriptionList();
+        }
+    }
+
     private void UpdateFontSizeLabel()
     {
         int idx = (int)FontSizeSlider.Value + 2; // -2..2 → 0..4
@@ -787,12 +870,13 @@ public partial class SettingsWindow : Window
             : Visibility.Collapsed;
         HolidayPanel.Visibility = selectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
         WeatherPanel.Visibility = selectedIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
-        HistoryPanel.Visibility = selectedIndex == 5 ? Visibility.Visible : Visibility.Collapsed;
-        RunnerPanel.Visibility = selectedIndex == 6 ? Visibility.Visible : Visibility.Collapsed;
-        AboutPanel.Visibility = selectedIndex == 7 ? Visibility.Visible : Visibility.Collapsed;
+        NewsPanel.Visibility = selectedIndex == 5 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPanel.Visibility = selectedIndex == 6 ? Visibility.Visible : Visibility.Collapsed;
+        RunnerPanel.Visibility = selectedIndex == 7 ? Visibility.Visible : Visibility.Collapsed;
+        AboutPanel.Visibility = selectedIndex == 8 ? Visibility.Visible : Visibility.Collapsed;
 
         // 跑者预览动画仅在该分类可见时运行
-        if (selectedIndex == 6)
+        if (selectedIndex == 7)
             StartRunnerPreview();
         else
             StopRunnerPreview();
@@ -1645,6 +1729,17 @@ public partial class SettingsWindow : Window
         _settings.WeatherLocations = _weatherLocations
             .Select(location => location.City.Trim())
             .ToList();
+        _settings.RssSubscriptions = _rssSubscriptions
+            .Select(item => new RssSubscription
+            {
+                Url = item.Url.Trim(),
+                Alias = item.Alias?.Trim() ?? ""
+            })
+            .ToList();
+        _settings.RssRefreshMinutes = RssNewsService.NormalizeRefreshMinutes(
+            RssRefreshCombo.SelectedIndex >= 0
+                ? RssRefreshValues[RssRefreshCombo.SelectedIndex]
+                : RssNewsService.DefaultRefreshMinutes);
 
         _settings.ShowHistoryToday = ShowHistoryTodayCheckBox.IsChecked == true;
         _settings.HistoryCategories = new[]
@@ -1717,6 +1812,8 @@ public partial class SettingsWindow : Window
             App.RefreshCalendarSettings(calendarChanged, changes.Subscriptions);
         if (changes.Weather)
             App.RefreshWeatherSettings();
+        if (changes.RssNews)
+            App.RefreshRssNewsSettings();
 
         if (closeWindow)
             Close();
@@ -1775,6 +1872,11 @@ public partial class SettingsWindow : Window
         QWeatherPrivateKeyTextBox.Text = defaults.QWeatherPrivateKey;
         UpdateWeatherProviderPanels();
         WeatherRefreshCombo.SelectedIndex = Array.IndexOf(WeatherRefreshValues, defaults.WeatherRefreshMinutes);
+        _rssSubscriptions.Clear();
+        RefreshRssSubscriptionList();
+        RssRefreshCombo.SelectedIndex = Array.IndexOf(RssRefreshValues, defaults.RssRefreshMinutes);
+        NewRssUrlTextBox.Text = "";
+        NewRssAliasTextBox.Text = "";
         ShowHistoryTodayCheckBox.IsChecked = defaults.ShowHistoryToday;
         HistoryEventsCheckBox.IsChecked = true;
         HistoryBirthsCheckBox.IsChecked = false;

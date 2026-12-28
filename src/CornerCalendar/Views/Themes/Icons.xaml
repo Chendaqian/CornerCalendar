@@ -4,6 +4,7 @@
     <Geometry x:Key="PreviousIconGeometry">M15,4 L7,12 L15,20</Geometry>
     <Geometry x:Key="NextIconGeometry">M9,4 L17,12 L9,20</Geometry>
     <Geometry x:Key="RefreshIconGeometry">M20,10 A8,8 0 1 0 20,15 M20,4 L20,10 L14,10</Geometry>
+    <Geometry x:Key="RssIconGeometry">M4,11 A9,9 0 0 1 13,20 M4,4 A16,16 0 0 1 20,20</Geometry>
     <Geometry x:Key="SettingsIconGeometry">M9,3 L15,3 L16,6 L19,7 L21,10 L19,13 L19,17 L16,18 L14,21 L10,21 L8,18 L5,17 L5,13 L3,10 L5,7 L8,6 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12</Geometry>
     <Style x:Key="ActionIconStyle" TargetType="Path">
         <Setter Property="Width" Value="14" />

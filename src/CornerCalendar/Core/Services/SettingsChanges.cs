@@ -21,6 +21,8 @@ internal sealed class SettingsChanges(AppSettings settings)
     private readonly int _icsMinutes = settings.IcsRefreshMinutes;
     private readonly List<string> _urls = settings.IcsUrls ?? [];
     private readonly List<string> _aliases = settings.IcsAliases ?? [];
+    private readonly int _rssMinutes = settings.RssRefreshMinutes;
+    private readonly List<(string Url, string Alias)> _rssSubscriptions = SnapshotRss(settings.RssSubscriptions);
 
     private readonly (WeekStartDay, int, bool, bool, bool) _calendar = (settings.WeekStartDay, settings.UpcomingDays,
         settings.SenScheduleEnabled, settings.ShowSenSchedule, settings.ShowSenPhaseCircles);
@@ -47,8 +49,18 @@ internal sealed class SettingsChanges(AppSettings settings)
         || !_urls.SequenceEqual(settings.IcsUrls)
         || !_aliases.SequenceEqual(settings.IcsAliases);
 
+    public bool RssNews => _rssMinutes != settings.RssRefreshMinutes
+        || !_rssSubscriptions.SequenceEqual(SnapshotRss(settings.RssSubscriptions));
+
     public bool Calendar => Subscriptions || _calendar != (settings.WeekStartDay, settings.UpcomingDays,
             settings.SenScheduleEnabled, settings.ShowSenSchedule, settings.ShowSenPhaseCircles)
         || !_schedules.SequenceEqual(settings.SenSchedules)
         || !_hidden.ToHashSet(StringComparer.Ordinal).SetEquals(settings.HiddenHolidayNames ?? []);
+
+    private static List<(string Url, string Alias)> SnapshotRss(List<RssSubscription>? subscriptions)
+    {
+        return (subscriptions ?? [])
+            .Select(subscription => (subscription.Url ?? "", subscription.Alias ?? ""))
+            .ToList();
+    }
 }

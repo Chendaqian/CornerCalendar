@@ -1,3 +1,4 @@
+using CornerCalendar.Core.Models;
 using CornerCalendar.Core.Services;
 using Xunit;
 
@@ -53,5 +54,31 @@ public class SettingsChangesTests
         Assert.True(reset.Weather);
         Assert.True(reset.Runner);
         Assert.False(reset.Subscriptions);
+    }
+
+    [Fact]
+    public void RssChangesApplyIndependentlyFromIcsAndCalendarOptions()
+    {
+        AppSettings settings = AppSettings.CreateDefaults();
+        SettingsChanges intervalChange = new(settings);
+        settings.RssRefreshMinutes = 60;
+        Assert.True(intervalChange.RssNews);
+        Assert.False(intervalChange.Subscriptions);
+        Assert.False(intervalChange.Calendar);
+        Assert.False(intervalChange.Weather);
+
+        SettingsChanges subscriptionChange = new(settings);
+        settings.RssSubscriptions = [new RssSubscription { Url = "https://example.com/rss.xml" }];
+        Assert.True(subscriptionChange.RssNews);
+        Assert.False(subscriptionChange.Subscriptions);
+        Assert.False(subscriptionChange.Calendar);
+
+        SettingsChanges aliasChange = new(settings);
+        settings.RssSubscriptions[0].Alias = "示例新闻";
+        Assert.True(aliasChange.RssNews);
+
+        SettingsChanges unchanged = new(settings);
+        settings.RssSubscriptions = [new RssSubscription { Url = "https://example.com/rss.xml", Alias = "示例新闻" }];
+        Assert.False(unchanged.RssNews);
     }
 }

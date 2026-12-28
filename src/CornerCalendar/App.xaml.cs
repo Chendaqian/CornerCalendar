@@ -23,6 +23,12 @@ public partial class App : Application
     private TrayRunnerAnimator? _runnerAnimator;
     private PopupWindow? _popup;
     private SettingsWindow? _settingsWindow;
+    private RssNewsService? _rssNewsService;
+    private RssNewsWindow? _rssNewsWindow;
+    private DispatcherTimer? _rssRefreshTimer;
+    private CancellationTokenSource? _rssRefreshCts;
+    private Task? _rssRefreshTask;
+    private int _rssRefreshGeneration;
     private DispatcherTimer? _weatherTimer;
     private CancellationTokenSource? _weatherRefreshCts;
     private CancellationTokenSource? _senOnlineCts;
@@ -84,6 +90,9 @@ public partial class App : Application
         ThemeHelper.ApplyTheme(settings.ThemeMode);
         ThemeHelper.StartSystemThemeTracking();
         StartWeatherBackgroundRefresh();
+        _rssNewsService = new RssNewsService();
+        _rssNewsService.Configure(settings.RssSubscriptions ?? new List<RssSubscription>());
+        StartRssBackgroundRefresh();
 
         // 森日程在线数据：启动后后台拉取一次并合并（失败静默，回退缓存）
         StartSenOnlineRefresh();
@@ -463,6 +472,144 @@ public partial class App : Application
         app._popup?.RefreshWeatherSettings();
     }
 
+    /// <summary>
+    /// 显示独立的 RSS 新闻浮窗。主日历每次展开都会重建，因此新闻窗由应用单例持有，
+    /// 不随主面板隐藏或关闭而消失。
+    /// </summary>
+    public static void ShowRssNewsWindow(Window? anchor = null)
+    {
+        try
+        {
+            if (Current is not App app || app._rssNewsService == null)
+                return;
+
+            if (app._rssNewsWindow != null && app._rssNewsWindow.IsVisible)
+            {
+                app._rssNewsWindow.Activate();
+                return;
+            }
+
+            RssNewsWindow window = new(app._rssNewsService);
+            app._rssNewsWindow = window;
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(app._rssNewsWindow, window))
+                    app._rssNewsWindow = null;
+            };
+            window.Loaded += (_, _) =>
+            {
+                if (anchor != null && anchor.IsVisible)
+                    WindowPositionHelper.PositionToLeft(window, anchor, 10);
+            };
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write("ShowRssNewsWindow", ex);
+            MessageBox.Show("错误已写入 %LOCALAPPDATA%\\CornerCalendar\\error.log", "CornerCalendar 错误",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// <summary>
+    /// 设置页保存后立即应用新的订阅和刷新间隔，并在独立新闻窗中同步最新状态。
+    /// </summary>
+    public static void RefreshRssNewsSettings()
+    {
+        if (Current is not App app)
+            return;
+
+        app.RestartRssBackgroundRefresh();
+    }
+
+    private void StartRssBackgroundRefresh()
+    {
+        if (_rssNewsService == null)
+            return;
+
+        _rssRefreshCts = new CancellationTokenSource();
+        _rssRefreshTask = RefreshRssNewsAsync(_rssRefreshCts.Token);
+
+        _rssRefreshTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMinutes(GetRssRefreshMinutes())
+        };
+        _rssRefreshTimer.Tick += OnRssRefreshTimerTick;
+        _rssRefreshTimer.Start();
+    }
+
+    private void RestartRssBackgroundRefresh()
+    {
+        StopRssBackgroundRefresh();
+        if (_rssNewsService == null)
+            return;
+
+        _ = RestartRssBackgroundRefreshAsync(_rssRefreshGeneration);
+    }
+
+    private async Task RestartRssBackgroundRefreshAsync(int generation)
+    {
+        // 等待已取消的后台任务退出；新闻窗手动刷新由 Configure 取消，
+        // 新后台刷新会排队等待刷新门，并使用最新订阅立即开始。
+        Task pending = _rssRefreshTask ?? Task.CompletedTask;
+        await pending;
+
+        if (generation != _rssRefreshGeneration || _rssNewsService == null)
+            return;
+
+        _rssNewsService.Configure(AppSettings.Current.RssSubscriptions ?? new List<RssSubscription>());
+        StartRssBackgroundRefresh();
+    }
+
+    private void StopRssBackgroundRefresh()
+    {
+        _rssRefreshGeneration++;
+        if (_rssRefreshTimer != null)
+        {
+            _rssRefreshTimer.Stop();
+            _rssRefreshTimer.Tick -= OnRssRefreshTimerTick;
+            _rssRefreshTimer = null;
+        }
+
+        if (_rssRefreshCts != null)
+        {
+            _rssRefreshCts.Cancel();
+            _rssRefreshCts.Dispose();
+            _rssRefreshCts = null;
+        }
+    }
+
+    private static int GetRssRefreshMinutes()
+    {
+        int value = AppSettings.Current.RssRefreshMinutes;
+        return value is 30 or 60 or 120 or 240 ? value : 30;
+    }
+
+    private void OnRssRefreshTimerTick(object? sender, EventArgs e)
+    {
+        if (_rssRefreshCts != null)
+            _rssRefreshTask = RefreshRssNewsAsync(_rssRefreshCts.Token);
+    }
+
+    private async Task RefreshRssNewsAsync(CancellationToken cancellationToken)
+    {
+        if (_rssNewsService == null)
+            return;
+
+        try
+        {
+            await _rssNewsService.RefreshAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"CornerCalendar: Background RSS refresh failed: {ex.Message}");
+        }
+    }
+
     // 菜单项矢量图标（24x24 视口的 Path 数据：齿轮 / 电源）
     private const string SettingsIconGeometry = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,13L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.04 4.95,18.95L7.44,17.95C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.68 16.04,18.34 16.56,17.95L19.05,18.95C19.27,19.04 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z";
 
@@ -722,6 +869,14 @@ public partial class App : Application
         try
         {
             StopUpdateCheck();
+            StopRssBackgroundRefresh();
+            if (_rssNewsWindow != null)
+            {
+                _rssNewsWindow.Close();
+                _rssNewsWindow = null;
+            }
+            _rssNewsService?.Dispose();
+            _rssNewsService = null;
             StopWeatherBackgroundRefresh();
             if (_senOnlineCts != null)
             {

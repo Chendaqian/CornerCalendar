@@ -50,6 +50,12 @@ public class AppSettings
     // #4 .ics 刷新频率（分钟）
     public int IcsRefreshMinutes { get; set; } = 120;
 
+    // RSS / Atom 新闻订阅列表
+    public List<RssSubscription> RssSubscriptions { get; set; } = new();
+
+    // RSS / Atom 后台刷新频率（分钟），默认 30 分钟
+    public int RssRefreshMinutes { get; set; } = 30;
+
     // 森日程功能是否在界面中显示，默认隐藏；仅由设置窗口标题五连击切换
     public bool SenScheduleFeatureVisible { get; set; } = false;
 

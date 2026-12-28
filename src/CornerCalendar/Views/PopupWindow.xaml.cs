@@ -724,6 +724,11 @@ public partial class PopupWindow : Window
         App.ShowSettings(this);
     }
 
+    private void OnRssClick(object sender, RoutedEventArgs e)
+    {
+        App.ShowRssNewsWindow(this);
+    }
+
     private void OnSenScheduleClick(object sender, RoutedEventArgs e)
     {
         _ = ToggleSenScheduleAsync();

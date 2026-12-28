@@ -26,6 +26,7 @@ CornerCalendar 是一款 Windows 日历小工具，用紧凑的月历面板替�
 - 内置 4 条来自 [YangH9/ChinaCalendar](https://github.com/YangH9/ChinaCalendar) 的 ICS：法定节假日和调休补班、节日纪念日、二十四节气、农历，并支持本地缓存。
 - 每日宜忌使用 MIT 许可的开源库 [6tail/lunar-csharp](https://github.com/6tail/lunar-csharp) 按日期计算；ICS 订阅源提供宜忌时优先使用订阅源数据。
 - 使用 [Ical.Net](https://github.com/ical-org/ical.net) 解析 ICS，支持多个订阅、订阅别名、刷新频率和事件颜色圆点。
+- 支持 RSS 2.0、RSS 1.0 (RDF) 与 Atom 新闻订阅。主面板的新闻按钮打开独立浮窗，可在“设置 → 新闻”添加最多 20 条 HTTP(S) 订阅、可选别名，并选择 30、60、120、240 分钟的后台刷新间隔（默认 30 分钟）。新闻窗合并多个来源并按发布时间展示标题、纯文本摘要和来源，可手动刷新或打开原文；单个来源失败时保留该来源上次成功的缓存。主面板收起不影响新闻窗，退出应用时关闭新闻窗并停止后台刷新。
 - 点击日期打开独立详情窗口，展示农历、节日、节气、休班状态和当天日程。
 - 主窗口顶部显示天气摘要，可在设置中选择 Open-Meteo 或和风天气数据源，支持公网 IP 自动定位或手动设置城市；设置多个城市后可以在主窗口切换。和风天气使用 Ed25519 JWT 接入，需要填写开发者 ID、项目 ID、凭据 ID 和私钥。天气会在后台预加载、本地缓存，并按设置的 30/60/120/240 分钟间隔刷新，默认 120 分钟。
 - 托盘跑者动画参考 [RunCat365](https://github.com/runcat-dev/RunCat365)，内置 40 个来自 [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/) 的跑者：帧速随 CPU 负载动态变化，深色主题自动反白，设置窗口可预览并选择跑者。
@@ -40,7 +41,7 @@ CornerCalendar 是一款 Windows 日历小工具，用紧凑的月历面板替�
 - Windows 10 1809 及以上或 Windows 11。
 - 从源码构建需要 .NET 8 SDK。
 - 自包含版本已包含 .NET 运行时，不需要额外安装运行时。
-- 获取最新中国日历、用户 ICS、地理编码和天气数据需要网络；断网时可以使用已缓存的 ICS 和天气数据。
+- 获取最新中国日历、用户 ICS、RSS/Atom 新闻、地理编码和天气数据需要网络；断网时可以使用已缓存的 ICS、新闻和天气数据。
 
 ## 下载
 
@@ -90,20 +91,21 @@ pwsh scripts\Publish-Artifacts.ps1
 
 ## 数据与隐私
 
-CornerCalendar 将设置、日历缓存、天气缓存和错误日志保存到 `%LOCALAPPDATA%\CornerCalendar\`：
+CornerCalendar 将设置、日历缓存、RSS 新闻缓存、天气缓存和错误日志保存到 `%LOCALAPPDATA%\CornerCalendar\`：
 
 - `settings.json`：应用设置。
 - `cache/`：ICS 订阅缓存。
+- `rss-cache.json`：RSS/Atom 订阅上次成功抓取的内容，供离线显示和单源刷新失败时回退。
 - `weather-cache.json`：天气缓存。
 - `error.log`：程序错误日志。
 
-天气自动定位会请求公网 IP 定位服务；手动设置城市时，Open-Meteo 使用其地理编码，和风天气使用 GeoAPI 城市查询。用户配置的日历 URL 由应用直接请求。
+天气自动定位会请求公网 IP 定位服务；手动设置城市时，Open-Meteo 使用其地理编码，和风天气使用 GeoAPI 城市查询。用户配置的日历 URL 和 RSS/Atom 订阅 URL 由应用直接请求。
 
 ## 设置说明
 
 “设置 → 常规”支持开启或关闭主窗口开合动画，并分别输入打开和收起时长（0～2000 毫秒）。默认打开和收起均为 600 毫秒，0 表示直接完成。动画同时遵循 Windows 的动画效果设置。
 
-设置窗口可以配置主题、字号、开机自启动、用户 ICS 订阅、ICS 刷新频率、天气数据源、天气位置、天气服务地址、天气刷新频率、显示选项和托盘跑者。天气数据源可选 Open-Meteo 或和风天气；选择和风天气时需填写 API Host、开发者 ID、项目 ID、凭据 ID 和 PEM 私钥。天气刷新频率默认 120 分钟，也可以设置为 30、60 或 240 分钟。
+设置窗口可以配置主题、字号、开机自启动、用户 ICS 订阅、ICS 刷新频率、RSS 新闻订阅与刷新频率、天气数据源、天气位置、天气服务地址、天气刷新频率、显示选项和托盘跑者。RSS 新闻订阅、别名和刷新频率位于“设置 → 新闻”，保存后立即应用；取消全部订阅并刷新后会清除本地新闻缓存。天气数据源可选 Open-Meteo 或和风天气；选择和风天气时需填写 API Host、开发者 ID、项目 ID、凭据 ID 和 PEM 私钥。天气刷新频率默认 120 分钟，也可以设置为 30、60 或 240 分钟。
 
 ## 项目结构
 
@@ -113,8 +115,8 @@ src/
 ├── CornerCalendar.Tests/
 └── CornerCalendar/
     ├── App.xaml(.cs)                 # 组合根、托盘跑者动画和生命周期
-    ├── Core/Models/                   # 日历、中国日历、天气和跑者模型
-    ├── Core/Services/                 # 设置、ICS、中国日历和天气服务
+    ├── Core/Models/                   # 日历、中国日历、RSS、天气和跑者模型
+    ├── Core/Services/                 # 设置、ICS、中国日历、RSS 新闻和天气服务
     ├── Core/Helpers/                  # Win32、主题、农历、自启动、跑者动画和图标帮助类
     ├── ViewModels/                    # 月历和事件展示逻辑
     └── Views/                         # 弹出面板、设置、详情和控件
@@ -130,6 +132,8 @@ src/
 - `中国日历-农历`：农历日期和宜忌信息，地址为 [`cal_lunar.ics`](https://yangh9.github.io/ChinaCalendar/cal_lunar.ics)。
 
 用户添加的日历也通过 ICS 加载；Windows 系统日历不属于程序的数据源。
+
+RSS/Atom 新闻是独立的信息阅读功能，只在新闻浮窗中展示，不写入日历、日期详情或日程事件，也不属于普通日历订阅。
 
 ## 许可证
 

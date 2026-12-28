@@ -186,4 +186,37 @@ public class AppSettingsTests
         Assert.NotNull(settings);
         Assert.Equal("cat", settings!.RunnerName);
     }
+
+    [Fact]
+    public void 旧配置和出厂配置默认不订阅新闻且每三十分钟刷新()
+    {
+        AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonOptions)!;
+        AppSettings defaults = AppSettings.CreateDefaults();
+
+        Assert.Empty(legacy.RssSubscriptions);
+        Assert.Equal(30, legacy.RssRefreshMinutes);
+        Assert.Empty(defaults.RssSubscriptions);
+        Assert.Equal(30, defaults.RssRefreshMinutes);
+    }
+
+    [Fact]
+    public void Rss订阅与刷新间隔可序列化并保留()
+    {
+        AppSettings settings = new()
+        {
+            RssRefreshMinutes = 60,
+            RssSubscriptions =
+            [
+                new RssSubscription { Url = "https://example.com/rss.xml", Alias = "示例新闻" }
+            ]
+        };
+
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        AppSettings restored = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)!;
+
+        Assert.Equal(60, restored.RssRefreshMinutes);
+        RssSubscription subscription = Assert.Single(restored.RssSubscriptions);
+        Assert.Equal("https://example.com/rss.xml", subscription.Url);
+        Assert.Equal("示例新闻", subscription.Alias);
+    }
 }

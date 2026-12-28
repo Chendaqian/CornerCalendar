@@ -26,6 +26,7 @@ CornerCalendar is a Windows calendar utility that replaces the taskbar calendar 
 - Four built-in ICS calendars from [YangH9/ChinaCalendar](https://github.com/YangH9/ChinaCalendar): legal holidays and makeup workdays, festivals and observances, solar terms, and lunar dates; all use local caching.
 - Daily auspicious and inauspicious activities are calculated with the MIT-licensed [6tail/lunar-csharp](https://github.com/6tail/lunar-csharp) library; ICS-provided values take priority when available.
 - ICS subscriptions parsed by [Ical.Net](https://github.com/ical-org/ical.net), including multiple subscriptions, aliases, refresh intervals, and event-color dots.
+- RSS 2.0, RSS 1.0 (RDF), and Atom news subscriptions. The main panel's news button opens a separate floating window; Settings → News accepts up to 20 HTTP(S) subscriptions with optional aliases and a 30/60/120/240-minute background refresh interval (30 minutes by default). The window merges sources by publication time and shows titles, plain-text summaries, and source names, with manual refresh and links to original articles. A failed source keeps its own last successful cache. Hiding the main panel does not hide the news window; exiting closes it and stops background refreshes.
 - Click a date to open a separate detail window showing lunar information, holidays, and that day's schedules.
 - Optional weather summary at the top of the calendar, with IP-based automatic location or manually configured cities. Multiple cities can be switched from the main panel. Weather is prefetched in the background, cached locally, and refreshed at a configurable 30/60/120/240-minute interval (120 minutes by default).
 - Animated tray runner inspired by [RunCat365](https://github.com/runcat-dev/RunCat365) with 40 bundled runners from [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/): animation speed follows CPU load, dark themes are recolored automatically, and a settings tab previews and selects runners.
@@ -39,7 +40,7 @@ CornerCalendar is a Windows calendar utility that replaces the taskbar calendar 
 - Windows 10 version 1809 or later, or Windows 11.
 - .NET 8 SDK for development.
 - The self-contained release does not require a separate .NET runtime.
-- Network access is required for fresh ChinaCalendar, user ICS, geocoding, and weather data. Cached ICS and weather data can be used while offline.
+- Network access is required for fresh ChinaCalendar, user ICS, RSS/Atom news, geocoding, and weather data. Cached ICS, news, and weather data can be used while offline.
 
 ## Download
 
@@ -89,20 +90,21 @@ The workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml)
 
 ## Data And Privacy
 
-CornerCalendar stores settings, calendar caches, weather cache, and error logs under `%LOCALAPPDATA%\CornerCalendar\`:
+CornerCalendar stores settings, calendar caches, RSS news cache, weather cache, and error logs under `%LOCALAPPDATA%\CornerCalendar\`:
 
 - `settings.json`: application settings.
 - `cache/`: ICS subscription cache files.
+- `rss-cache.json`: last successfully fetched RSS/Atom content for offline display and per-source fallback.
 - `weather-cache.json`: locally cached weather results.
 - `error.log`: application error log.
 
-Weather automatic location uses a public IP geolocation service. Manually configured cities use Open-Meteo geocoding or the QWeather GeoAPI, depending on the selected provider. Calendar URLs configured by the user are requested directly by the application.
+Weather automatic location uses a public IP geolocation service. Manually configured cities use Open-Meteo geocoding or the QWeather GeoAPI, depending on the selected provider. Calendar URLs and RSS/Atom subscription URLs configured by the user are requested directly by the application.
 
 ## Configuration
 
 Settings → General provides a main window animation switch and separate opening and closing durations from 0 to 2000 milliseconds. Opening and closing both default to 600 ms. A value of 0 completes the transition immediately. Animations also follow the Windows animation effects setting.
 
-The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
+The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, RSS news subscriptions and refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. RSS subscriptions, aliases, and refresh frequency are under Settings → News and apply immediately after saving; refreshing with no subscriptions clears the local news cache. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
 
 ## Project Layout
 
@@ -112,8 +114,8 @@ src/
 ├── CornerCalendar.Tests/
 └── CornerCalendar/
     ├── App.xaml(.cs)                 # composition root, tray runner animation, lifecycle
-    ├── Core/Models/                   # calendar, ChinaCalendar, weather, and runner models
-    ├── Core/Services/                 # settings, ICS, ChinaCalendar, and weather services
+    ├── Core/Models/                   # calendar, ChinaCalendar, RSS, weather, and runner models
+    ├── Core/Services/                 # settings, ICS, ChinaCalendar, RSS news, and weather services
     ├── Core/Helpers/                  # Win32, theme, lunar, startup, runner animation, and icon helpers
     ├── ViewModels/                    # calendar and event presentation logic
     └── Views/                         # popup, settings, detail, and controls
@@ -129,6 +131,8 @@ The application uses ICS subscriptions as its only calendar data source. The bui
 - `中国日历-农历`: lunar dates and almanac information — [`cal_lunar.ics`](https://yangh9.github.io/ChinaCalendar/cal_lunar.ics).
 
 User-added calendars are also loaded through ICS. The Windows system calendar is not used by the application.
+
+RSS/Atom news is a separate reading feature shown only in its own window. It is not written to the calendar, date details, or schedule events, and is not a regular calendar subscription.
 
 ## License
 
