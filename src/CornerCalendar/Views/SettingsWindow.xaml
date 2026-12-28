@@ -850,306 +850,277 @@
                                    FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,24" />
 
-                        <TextBlock Text="天气数据源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="WeatherProviderCombo"
-                                  Margin="0,0,0,6"
-                                  Padding="8,6"
-                                  HorizontalAlignment="Left"
-                                  MinWidth="260"
-                                  SelectionChanged="OnWeatherProviderChanged">
-                            <ComboBoxItem Content="Open-Meteo（免费，无需密钥）" />
-                            <ComboBoxItem Content="和风天气（JWT 认证）" />
-                        </ComboBox>
-                        <TextBlock x:Name="WeatherProviderDescriptionText"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,16" />
+                        <ToggleButton x:Name="WeatherEnabledToggle" Content="启用天气"
+                                      Style="{StaticResource SwitchStyle}" FontWeight="SemiBold"
+                                      FontSize="{DynamicResource FontSizeItemTitle}" Margin="0,0,0,6" />
+                        <TextBlock Text="关闭后隐藏主面板的天气和模拟时钟，并停止后台天气刷新。"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                   FontSize="{DynamicResource FontSizeSecondary}" Margin="0,0,0,20" />
 
-                        <StackPanel x:Name="OpenMeteoSettingsPanel">
-                            <TextBlock Text="天气服务地址" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                        <StackPanel IsEnabled="{Binding IsChecked, ElementName=WeatherEnabledToggle}">
+                            <TextBlock Text="天气数据源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                            <TextBox x:Name="WeatherApiUrlTextBox"
-                                     Padding="8,6"
-                                     Margin="0,0,0,4"
-                                     ToolTip="需要兼容 Open-Meteo 当前天气接口格式" />
-                            <TextBlock Text="默认使用 Open-Meteo；地址需要返回 current.temperature_2m 和 current.weather_code。"
+                            <ComboBox x:Name="WeatherProviderCombo"
+                                      Margin="0,0,0,6"
+                                      Padding="8,6"
+                                      HorizontalAlignment="Left"
+                                      MinWidth="260"
+                                      SelectionChanged="OnWeatherProviderChanged">
+                                <ComboBoxItem Content="Open-Meteo（免费，无需密钥）" />
+                                <ComboBoxItem Content="和风天气（JWT 认证）" />
+                            </ComboBox>
+                            <TextBlock x:Name="WeatherProviderDescriptionText"
                                        FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextWrapping="Wrap" Margin="0,0,0,16" />
-                        </StackPanel>
 
-                        <StackPanel x:Name="QWeatherSettingsPanel" Visibility="Collapsed">
-                            <TextBlock FontSize="{DynamicResource FontSizeSecondary}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,14">
-                                <Run Text="提示：开发者 ID 与 API Host 可在和风控制台「设置」中查看；公钥和私钥可在 " />
-                                <Hyperlink Click="OnQWeatherJwtLinkClick" Cursor="Hand">
-                                    <Run Text="https://jwt.qweather.com/"
-                                         Foreground="{DynamicResource TodayAccentBrush}" />
-                                </Hyperlink>
-                                <Run Text=" 快速生成，生成的公钥需要上传到控制台凭据。" />
-                            </TextBlock>
+                            <StackPanel x:Name="OpenMeteoSettingsPanel">
+                                <TextBlock Text="天气服务地址" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBox x:Name="WeatherApiUrlTextBox"
+                                         Padding="8,6"
+                                         Margin="0,0,0,4"
+                                         ToolTip="需要兼容 Open-Meteo 当前天气接口格式" />
+                                <TextBlock Text="默认使用 Open-Meteo；地址需要返回 current.temperature_2m 和 current.weather_code。"
+                                           FontSize="{DynamicResource FontSizeSecondary}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,0,0,16" />
+                            </StackPanel>
 
-                            <TextBlock Text="API Host" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                            <StackPanel x:Name="QWeatherSettingsPanel" Visibility="Collapsed">
+                                <TextBlock FontSize="{DynamicResource FontSizeSecondary}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,0,0,14">
+                                    <Run Text="提示：开发者 ID 与 API Host 可在和风控制台「设置」中查看；公钥和私钥可在 " />
+                                    <Hyperlink Click="OnQWeatherJwtLinkClick" Cursor="Hand">
+                                        <Run Text="https://jwt.qweather.com/"
+                                             Foreground="{DynamicResource TodayAccentBrush}" />
+                                    </Hyperlink>
+                                    <Run Text=" 快速生成，生成的公钥需要上传到控制台凭据。" />
+                                </TextBlock>
+
+                                <TextBlock Text="API Host" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBox x:Name="QWeatherApiHostTextBox"
+                                         Padding="8,6"
+                                         Margin="0,0,0,4"
+                                         ToolTip="和风天气控制台-设置中分配的 API Host" />
+                                <TextBlock Text="在控制台-设置中查看，形如 xxxx.qweatherapi.com，不要填写 https:// 前缀。"
+                                           FontSize="{DynamicResource FontSizeSecondary}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                                <TextBlock Text="开发者 ID（JWT iss）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBox x:Name="QWeatherDeveloperIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+
+                                <TextBlock Text="项目 ID（JWT sub）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBox x:Name="QWeatherProjectIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+
+                                <TextBlock Text="凭据 ID（JWT kid）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBox x:Name="QWeatherKeyIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+
+                                <TextBlock Text="Ed25519 私钥（PEM）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBox x:Name="QWeatherPrivateKeyTextBox"
+                                         Padding="8,6"
+                                         Height="96"
+                                         AcceptsReturn="True"
+                                         TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         FontFamily="Consolas"
+                                         Margin="0,0,0,4" />
+                                <TextBlock Text="粘贴控制台下载的私钥文件全文（BEGIN PRIVATE KEY … END PRIVATE KEY）。私钥仅保存在本机 settings.json。"
+                                           FontSize="{DynamicResource FontSizeSecondary}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,0,0,24" />
+                            </StackPanel>
+
+                            <TextBlock Text="天气位置" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                            <TextBox x:Name="QWeatherApiHostTextBox"
-                                     Padding="8,6"
-                                     Margin="0,0,0,4"
-                                     ToolTip="和风天气控制台-设置中分配的 API Host" />
-                            <TextBlock Text="在控制台-设置中查看，形如 xxxx.qweatherapi.com，不要填写 https:// 前缀。"
+                            <TextBlock Text="每行一个位置；城市留空时使用当前公网 IP 自动定位。主窗口可在多个位置之间切换。"
                                        FontSize="{DynamicResource FontSizeSecondary}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,14" />
+                                       TextWrapping="Wrap" Margin="0,0,0,12" />
 
-                            <TextBlock Text="开发者 ID（JWT iss）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                            <TextBlock Text="天气刷新频率" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                            <TextBox x:Name="QWeatherDeveloperIdTextBox" Padding="8,6" Margin="0,0,0,14" />
+                            <ComboBox x:Name="WeatherRefreshCombo"
+                                      Margin="0,0,0,24"
+                                      Padding="8,6"
+                                      SelectedIndex="2"
+                                      HorizontalAlignment="Left">
+                                <ComboBoxItem Content="30 分钟" />
+                                <ComboBoxItem Content="60 分钟" />
+                                <ComboBoxItem Content="120 分钟" />
+                                <ComboBoxItem Content="240 分钟" />
+                            </ComboBox>
 
-                            <TextBlock Text="项目 ID（JWT sub）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                            <TextBox x:Name="QWeatherProjectIdTextBox" Padding="8,6" Margin="0,0,0,14" />
-
-                            <TextBlock Text="凭据 ID（JWT kid）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                            <TextBox x:Name="QWeatherKeyIdTextBox" Padding="8,6" Margin="0,0,0,14" />
-
-                            <TextBlock Text="Ed25519 私钥（PEM）" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                            <TextBox x:Name="QWeatherPrivateKeyTextBox"
-                                     Padding="8,6"
-                                     Height="96"
-                                     AcceptsReturn="True"
-                                     TextWrapping="NoWrap"
-                                     VerticalScrollBarVisibility="Auto"
-                                     FontFamily="Consolas"
-                                     Margin="0,0,0,4" />
-                            <TextBlock Text="粘贴控制台下载的私钥文件全文（BEGIN PRIVATE KEY … END PRIVATE KEY）。私钥仅保存在本机 settings.json。"
-                                       FontSize="{DynamicResource FontSizeSecondary}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,24" />
-                        </StackPanel>
-
-                        <TextBlock Text="天气位置" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <TextBlock Text="每行一个位置；城市留空时使用当前公网 IP 自动定位。主窗口可在多个位置之间切换。"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,12" />
-
-                        <TextBlock Text="天气刷新频率" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="WeatherRefreshCombo"
-                                  Margin="0,0,0,24"
-                                  Padding="8,6"
-                                  SelectedIndex="2"
-                                  HorizontalAlignment="Left">
-                            <ComboBoxItem Content="30 分钟" />
-                            <ComboBoxItem Content="60 分钟" />
-                            <ComboBoxItem Content="120 分钟" />
-                            <ComboBoxItem Content="240 分钟" />
-                        </ComboBox>
-
-                        <ItemsControl x:Name="WeatherLocationList" Margin="0,0,0,8">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,0,0,8"
-                                          AllowDrop="True"
-                                          DragOver="OnWeatherLocationDragOver"
-                                          Drop="OnWeatherLocationDrop">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="24" Height="32"
-                                                Margin="0,0,6,0"
-                                                Background="Transparent"
-                                                Cursor="SizeAll"
-                                                MouseLeftButtonDown="OnWeatherDragHandleMouseLeftButtonDown"
-                                                MouseMove="OnWeatherDragHandleMouseMove"
-                                                ToolTip="拖动调整顺序">
-                                            <TextBlock Text="⋮⋮"
-                                                       FontSize="16"
+                            <ItemsControl x:Name="WeatherLocationList" Margin="0,0,0,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,8"
+                                              AllowDrop="True"
+                                              DragOver="OnWeatherLocationDragOver"
+                                              Drop="OnWeatherLocationDrop">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="24" Height="32"
+                                                    Margin="0,0,6,0"
+                                                    Background="Transparent"
+                                                    Cursor="SizeAll"
+                                                    MouseLeftButtonDown="OnWeatherDragHandleMouseLeftButtonDown"
+                                                    MouseMove="OnWeatherDragHandleMouseMove"
+                                                    ToolTip="拖动调整顺序">
+                                                <TextBlock Text="⋮⋮"
+                                                           FontSize="16"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="位置"
+                                                       FontSize="{DynamicResource FontSizeSecondary}"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center" />
-                                        </Border>
-                                        <TextBlock Grid.Column="1" Text="位置"
-                                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="2"
-                                                 Text="{Binding City, UpdateSourceTrigger=PropertyChanged}"
-                                                 Padding="8,6"
-                                                 ToolTip="留空表示自动 IP 定位" />
-                                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
-                                                FontSize="{DynamicResource FontSizeSecondary}"
-                                                Padding="0" Margin="6,0,0,0"
-                                                 BorderThickness="0"
-                                                Cursor="Hand" Click="OnRemoveWeatherLocation"
-                                                Tag="{Binding Index}" ToolTip="删除位置" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource CloseIconGeometry}" /></Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="2"
+                                                     Text="{Binding City, UpdateSourceTrigger=PropertyChanged}"
+                                                     Padding="8,6"
+                                                     ToolTip="留空表示自动 IP 定位" />
+                                            <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
+                                                    FontSize="{DynamicResource FontSizeSecondary}"
+                                                    Padding="0" Margin="6,0,0,0"
+                                                     BorderThickness="0"
+                                                    Cursor="Hand" Click="OnRemoveWeatherLocation"
+                                                    Tag="{Binding Index}" ToolTip="删除位置" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource CloseIconGeometry}" /></Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                        <Grid Margin="0,0,0,24">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" x:Name="NewWeatherCityTextBox"
-                                     Padding="8,6" ToolTip="输入城市名称，例如北京、上海" />
-                            <Button Grid.Column="1" Content="添加位置"
-                                    Padding="12,6" Margin="6,0,0,0"
-                                    Background="{DynamicResource TodayAccentBrush}"
-                                    Foreground="{DynamicResource TextOnAccentBrush}" BorderThickness="0"
-                                    FontWeight="SemiBold" Cursor="Hand"
-                                    Click="OnAddWeatherLocation" />
-                        </Grid>
+                            <Grid Margin="0,0,0,24">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" x:Name="NewWeatherCityTextBox"
+                                         Padding="8,6" ToolTip="输入城市名称，例如北京、上海" />
+                                <Button Grid.Column="1" Content="添加位置"
+                                        Padding="12,6" Margin="6,0,0,0"
+                                        Background="{DynamicResource TodayAccentBrush}"
+                                        Foreground="{DynamicResource TextOnAccentBrush}" BorderThickness="0"
+                                        FontWeight="SemiBold" Cursor="Hand"
+                                        Click="OnAddWeatherLocation" />
+                            </Grid>
 
-                        <Border Background="{DynamicResource HoverBrush}"
-                                BorderBrush="{DynamicResource SeparatorBrush}"
-                                BorderThickness="1" CornerRadius="6" Padding="12,10">
-                            <TextBlock Text="天气数据来自所选数据源；自动定位使用公网 IP，城市名称通过地理编码转换为坐标。和风天气需要在控制台创建项目与 JWT 凭据。"
-                                       FontSize="{DynamicResource FontSizeSecondary}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-                        </Border>
+                            <Border Background="{DynamicResource HoverBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                <TextBlock Text="天气数据来自所选数据源；自动定位使用公网 IP，城市名称通过地理编码转换为坐标。和风天气需要在控制台创建项目与 JWT 凭据。"
+                                           FontSize="{DynamicResource FontSizeSecondary}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- 新闻 -->
                     <StackPanel x:Name="NewsPanel" Visibility="Collapsed">
-                        <TextBlock Text="新闻"
-                                   FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,20" />
-
-                        <TextBlock Text="订阅 RSS 或 Atom 源，在独立的新闻浮窗中浏览标题、摘要和链接。新闻浮窗不会随主日历收起而隐藏。"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,20" />
-
-                        <TextBlock Text="刷新间隔" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ComboBox x:Name="RssRefreshCombo"
-                                  Margin="0,0,0,24"
-                                  Padding="8,6"
-                                  SelectedIndex="0"
-                                  HorizontalAlignment="Left"
-                                  MinWidth="160">
-                            <ComboBoxItem Content="30 分钟" />
-                            <ComboBoxItem Content="60 分钟" />
-                            <ComboBoxItem Content="120 分钟" />
-                            <ComboBoxItem Content="240 分钟" />
-                        </ComboBox>
-
-                        <TextBlock Text="订阅源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
-                        <TextBlock Text="最多添加 20 个订阅。别名可选，留空时使用订阅源标题；修改别名后点击“应用”或“保存”。"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,12" />
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="别名" Margin="0,0,8,0"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Grid.Column="1" Text="订阅地址"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <Grid Margin="0,0,0,8">
+                            <TextBlock Text="新闻" VerticalAlignment="Center"
+                                       FontSize="{DynamicResource FontSizeHeading}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <TextBlock Text="刷新间隔" VerticalAlignment="Center" Margin="0,0,10,0"
+                                           FontSize="{DynamicResource FontSizeBody}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <ComboBox x:Name="RssRefreshCombo" Width="116" SelectedValuePath="Tag"
+                                          AutomationProperties.Name="新闻刷新间隔" />
+                            </StackPanel>
                         </Grid>
-                        <ItemsControl x:Name="RssSubscriptionList" Margin="0,0,0,4">
+                        <TextBlock Text="点击主面板的 RSS 图标，在独立窗口阅读新闻。刷新失败时仍可查看上次缓存的内容。"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <ToggleButton x:Name="RssNewsToolTipsToggle" Content="显示新闻悬停预览"
+                                      Style="{StaticResource SwitchStyle}" Margin="0,0,0,20" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="88" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="订阅地址（RSS / Atom）" Margin="0,0,0,8"
+                                       FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="别名（可选）" Margin="0,0,0,8"
+                                       FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBox Grid.Row="1" x:Name="NewRssUrlTextBox" Margin="0,0,8,0"
+                                     AutomationProperties.Name="订阅地址" />
+                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="NewRssAliasTextBox" Margin="0,0,8,0"
+                                     AutomationProperties.Name="订阅别名" ToolTip="留空时使用订阅源标题" />
+                            <Button Grid.Row="1" Grid.Column="2" x:Name="AddRssSubscriptionButton"
+                                    Content="添加订阅"
+                                    Background="{DynamicResource TodayAccentBrush}"
+                                    Foreground="{DynamicResource TextOnAccentBrush}"
+                                    BorderThickness="0" FontWeight="SemiBold"
+                                    Click="OnAddRssSubscription" />
+                        </Grid>
+                        <TextBlock Text="例如 https://www.ithome.com/rss" Margin="0,6,0,20"
+                                   FontSize="{DynamicResource FontSizeSecondary}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,0,0,16" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="订阅源" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="RssSubscriptionCountText" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="别名留空时显示订阅源标题。更改后点击“应用”或“保存”。"
+                                   FontSize="{DynamicResource FontSizeSecondary}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" />
+                        <TextBlock x:Name="RssSubscriptionEmptyText" Text="尚未添加订阅源"
+                                   TextAlignment="Center" Margin="0,20"
+                                   FontSize="{DynamicResource FontSizeBody}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ItemsControl x:Name="RssSubscriptionList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="140" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="88" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0"
-                                                 Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
-                                                 Padding="8,6"
-                                                 Margin="0,0,8,0"
-                                                 ToolTip="来源显示名称，留空时使用订阅源标题" />
-                                        <TextBox Grid.Column="1"
-                                                 Text="{Binding Url}"
-                                                 IsReadOnly="True"
-                                                 IsReadOnlyCaretVisible="True"
-                                                 Padding="8,6"
+                                        <TextBox Text="{Binding Url}" Margin="0,0,8,0"
+                                                 IsReadOnly="True" IsReadOnlyCaretVisible="True"
                                                  Background="{DynamicResource SurfaceBrush}"
                                                  ToolTip="{Binding Url}" />
-                                        <Button Grid.Column="2"
-                                                Style="{StaticResource IconButtonStyle}"
-                                                Padding="0" Margin="6,0,0,0"
-                                                BorderThickness="0"
-                                                Cursor="Hand"
-                                                Click="OnRemoveRssSubscription"
-                                                Tag="{Binding}"
-                                                ToolTip="删除订阅">
-                                            <Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14"
-                                                  Data="{StaticResource CloseIconGeometry}" />
+                                        <TextBox Grid.Column="1" Margin="0,0,8,0"
+                                                 Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="修改别名" AutomationProperties.Name="修改别名" />
+                                        <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}"
+                                                Click="OnRemoveRssSubscription" Tag="{Binding}"
+                                                ToolTip="删除订阅" AutomationProperties.Name="删除订阅">
+                                            <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource CloseIconGeometry}" />
                                         </Button>
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock x:Name="RssSubscriptionEmptyText"
-                                   Text="尚未添加订阅源。可以在下方添加 IT 之家等网站的 RSS 或 Atom 地址。"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,10" />
-
-                        <TextBlock Text="添加订阅" FontSize="{DynamicResource FontSizeItemTitle}" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,8" />
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                <TextBlock Text="订阅地址（RSS / Atom）"
-                                           FontSize="{DynamicResource FontSizeFootnote}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Margin="0,0,0,4" />
-                                <TextBox x:Name="NewRssUrlTextBox" Padding="8,6"
-                                         ToolTip="例如 https://www.ithome.com/rss/" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                                <TextBlock Text="别名（可选）"
-                                           FontSize="{DynamicResource FontSizeFootnote}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Margin="0,0,0,4" />
-                                <TextBox x:Name="NewRssAliasTextBox" Padding="8,6"
-                                         ToolTip="来源显示名称，留空时使用订阅源标题" />
-                            </StackPanel>
-                            <Button Grid.Column="2"
-                                    x:Name="AddRssSubscriptionButton"
-                                    Content="添加订阅"
-                                    Padding="12,6"
-                                    VerticalAlignment="Bottom"
-                                    Background="{DynamicResource TodayAccentBrush}"
-                                    Foreground="{DynamicResource TextOnAccentBrush}"
-                                    BorderThickness="0"
-                                    FontWeight="SemiBold"
-                                    Cursor="Hand"
-                                    Click="OnAddRssSubscription" />
-                        </Grid>
-
-                        <Border Background="{DynamicResource HoverBrush}"
-                                BorderBrush="{DynamicResource SeparatorBrush}"
-                                BorderThickness="1" CornerRadius="6" Padding="12,10">
-                        <TextBlock Text="每个订阅源支持 RSS 0.9x / 1.0 / 2.0 和 Atom。新闻会缓存到本机，单个源刷新失败时保留上一次内容并显示错误；新闻摘要仅显示文字，不加载远程图片。"
-                                       FontSize="{DynamicResource FontSizeSecondary}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-                        </Border>
                     </StackPanel>
 
                     <!-- 今昔 -->

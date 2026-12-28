@@ -6,6 +6,23 @@ namespace CornerCalendar.Tests;
 
 public class SettingsChangesTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WeatherToggleRefreshesWeatherOnly(bool enabled)
+    {
+        AppSettings settings = AppSettings.CreateDefaults();
+        settings.WeatherEnabled = enabled;
+        SettingsChanges changes = new(settings);
+
+        settings.WeatherEnabled = !enabled;
+
+        Assert.True(changes.Weather);
+        Assert.False(changes.Clock);
+        Assert.False(changes.Calendar);
+        Assert.False(changes.RssNews);
+    }
+
     [Fact]
     public void FontOnlyChangeKeepsAllServices()
     {

@@ -342,6 +342,9 @@ public partial class App : Application
 
     private void StartWeatherBackgroundRefresh()
     {
+        if (!AppSettings.Current.WeatherEnabled)
+            return;
+
         _weatherRefreshCts = new CancellationTokenSource();
         _ = RefreshWeatherCacheAsync(_weatherRefreshCts.Token);
 
@@ -472,11 +475,12 @@ public partial class App : Application
         app._popup?.RefreshWeatherSettings();
     }
 
+    internal static bool IsRssNewsWindowOpen => Current is App app && app._rssNewsWindow?.IsVisible == true;
+
     /// <summary>
-    /// 显示独立的 RSS 新闻浮窗。主日历每次展开都会重建，因此新闻窗由应用单例持有，
-    /// 不随主面板隐藏或关闭而消失。
+    /// 打开或关闭独立的新闻浮窗
     /// </summary>
-    public static void ShowRssNewsWindow(Window? anchor = null)
+    public static void ToggleRssNewsWindow(Window? anchor = null)
     {
         try
         {
@@ -485,7 +489,7 @@ public partial class App : Application
 
             if (app._rssNewsWindow != null && app._rssNewsWindow.IsVisible)
             {
-                app._rssNewsWindow.Activate();
+                app._rssNewsWindow.Close();
                 return;
             }
 
@@ -493,8 +497,11 @@ public partial class App : Application
             app._rssNewsWindow = window;
             window.Closed += (_, _) =>
             {
-                if (ReferenceEquals(app._rssNewsWindow, window))
-                    app._rssNewsWindow = null;
+                if (!ReferenceEquals(app._rssNewsWindow, window))
+                    return;
+
+                app._rssNewsWindow = null;
+                app._popup?.UpdateRssButton();
             };
             window.Loaded += (_, _) =>
             {
@@ -502,11 +509,12 @@ public partial class App : Application
                     WindowPositionHelper.PositionToLeft(window, anchor, 10);
             };
             window.Show();
+            app._popup?.UpdateRssButton();
             window.Activate();
         }
         catch (Exception ex)
         {
-            ErrorLog.Write("ShowRssNewsWindow", ex);
+            ErrorLog.Write("ToggleRssNewsWindow", ex);
             MessageBox.Show("错误已写入 %LOCALAPPDATA%\\CornerCalendar\\error.log", "CornerCalendar 错误",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -523,17 +531,29 @@ public partial class App : Application
         app.RestartRssBackgroundRefresh();
     }
 
+    internal static void ApplyRssNewsToolTipSettings()
+    {
+        if (Current is App app)
+            app._rssNewsWindow?.ApplyToolTipSettings();
+    }
+
     private void StartRssBackgroundRefresh()
     {
         if (_rssNewsService == null)
             return;
+
+        if (_rssNewsService.State.Feeds.Count == 0)
+        {
+            _rssRefreshTask = RefreshRssNewsAsync(CancellationToken.None); // 清理已取消的订阅缓存
+            return;
+        }
 
         _rssRefreshCts = new CancellationTokenSource();
         _rssRefreshTask = RefreshRssNewsAsync(_rssRefreshCts.Token);
 
         _rssRefreshTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMinutes(GetRssRefreshMinutes())
+            Interval = TimeSpan.FromMinutes(RssNewsService.NormalizeRefreshMinutes(AppSettings.Current.RssRefreshMinutes))
         };
         _rssRefreshTimer.Tick += OnRssRefreshTimerTick;
         _rssRefreshTimer.Start();
@@ -578,12 +598,6 @@ public partial class App : Application
             _rssRefreshCts.Dispose();
             _rssRefreshCts = null;
         }
-    }
-
-    private static int GetRssRefreshMinutes()
-    {
-        int value = AppSettings.Current.RssRefreshMinutes;
-        return value is 30 or 60 or 120 or 240 ? value : 30;
     }
 
     private void OnRssRefreshTimerTick(object? sender, EventArgs e)

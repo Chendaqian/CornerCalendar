@@ -110,15 +110,8 @@ public static class WindowPositionHelper
         const double margin = 8;
         const int horizontalMargin = 12;
 
-        // 每次定位先把 MaxHeight 恢复成 XAML 配置值，再按目标显示器重新收缩；
-        // 否则从矮屏切到高屏后会一直沿用上一次算出的矮屏上限。
-        double configuredMaxHeight = GetConfiguredMaxHeight(window);
-        window.MaxHeight = configuredMaxHeight;
-
         double workHeightDips = (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) / scale;
-        double maxHeight = workHeightDips - margin;
-        if (configuredMaxHeight > 0 && configuredMaxHeight < maxHeight)
-            maxHeight = configuredMaxHeight;
+        double maxHeight = Math.Min(GetConfiguredMaxHeight(window), Math.Max(1, workHeightDips - margin));
         window.MaxHeight = maxHeight;
 
         // 面板可能刚在另一块 DPI 不同的屏幕上显示过；按逻辑尺寸乘目标缩放重算，
@@ -190,8 +183,8 @@ public static class WindowPositionHelper
         // 贴边内缩只在剩余空间够用时生效：窗口宽度已占满工作区时再加 4px 会把右/下边缘顶出屏幕。
         int slackX = Math.Max(0, workWidth - width);
         int slackY = Math.Max(0, (monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top) - height);
-        int insetX = Math.Min(4, slackX);
-        int insetY = Math.Min(4, slackY);
+        int insetX = Math.Min(4, slackX / 2);
+        int insetY = Math.Min(4, slackY / 2);
         int minLeft = monitorInfo.rcWork.Left + insetX;
         int maxLeft = monitorInfo.rcWork.Right - width - insetX;
         int minTop = monitorInfo.rcWork.Top + insetY;

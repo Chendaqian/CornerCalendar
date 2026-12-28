@@ -1,3 +1,4 @@
+using CornerCalendar.Core.Helpers;
 using CornerCalendar.Core.Models;
 using CornerCalendar.Core.Services;
 using System.Globalization;
@@ -159,12 +160,12 @@ public class RssNewsTests
     }
 
     [Fact]
-    public void 每源最多三十条且摘要限制为一百八十字符()
+    public void 每源最多六十条且摘要限制为四百八十字符()
     {
         StringBuilder builder = new();
         builder.Append("<rss version=\"2.0\"><channel><title>数量限制</title>");
-        string longSummary = new('长', 400);
-        for (int index = 0; index < 35; index++)
+        string longSummary = new('长', 600);
+        for (int index = 0; index < 65; index++)
         {
             builder.Append("<item><title>条目")
                 .Append(index)
@@ -178,10 +179,10 @@ public class RssNewsTests
         builder.Append("</channel></rss>");
         RssParsedFeed feed = RssFeedParser.Parse(builder.ToString(), "https://example.com/rss.xml");
 
-        Assert.Equal(30, feed.Items.Count);
+        Assert.Equal(60, feed.Items.Count);
         Assert.Equal("条目0", feed.Items[0].Title);
-        Assert.Equal("条目29", feed.Items[^1].Title);
-        Assert.Equal(180, feed.Items[0].Summary.Length);
+        Assert.Equal("条目59", feed.Items[^1].Title);
+        Assert.Equal(480, feed.Items[0].Summary.Length);
         Assert.EndsWith("…", feed.Items[0].Summary);
     }
 
@@ -211,6 +212,7 @@ public class RssNewsTests
             new RssSubscription { Url = secondUrl }
         ]);
 
+        DateTimeOffset started = DateTimeOffset.UtcNow;
         await service.RefreshAsync();
 
         RssNewsState state = service.State;
@@ -224,7 +226,7 @@ public class RssNewsTests
         Assert.Equal("我的甲来源", state.Feeds[0].Name);
         Assert.Equal("来源B", state.Feeds[1].Name);
         Assert.All(state.Feeds, feed => Assert.Null(feed.Error));
-        Assert.All(state.Feeds, feed => Assert.Equal(now.Date, feed.LastUpdatedAt!.Value.UtcDateTime.Date));
+        Assert.All(state.Feeds, feed => Assert.InRange(feed.LastUpdatedAt!.Value, started, DateTimeOffset.UtcNow));
         Assert.Equal(3, states.Count);
         Assert.Contains(states, item => item.IsRefreshing);
         Assert.False(states[^1].IsRefreshing);
@@ -474,6 +476,126 @@ public class RssNewsTests
         });
         Assert.Contains(state.Feeds, feed => feed.Url == "https://case.example/Feed.xml");
         Assert.Contains(state.Feeds, feed => feed.Url == "https://case.example/feed.xml");
+    }
+
+    [Fact]
+    public void 新闻浮窗在矮屏幕上限制到工作区并保持左侧间距()
+    {
+        ScreenRect workArea = new(0, 0, 1280, 560);
+        ScreenRect anchor = new(780, 0, 1266, 560);
+
+        ScreenRect bounds = WindowPositionHelper.GetLeftBounds(anchor, workArea, 480, 640, 10);
+
+        Assert.Equal(new ScreenRect(290, 0, 770, 560), bounds);
+    }
+
+    [Fact]
+    public void 先按发布时间排序再取最新六十条()
+    {
+        DateTimeOffset start = DateTimeOffset.UtcNow;
+        string xml = BuildRss("乱序", Enumerable.Range(0, 65)
+            .Select(index => ($"新闻{index}", $"https://example.org/{index}", start.AddMinutes(index)))
+            .ToArray());
+
+        RssParsedFeed feed = RssFeedParser.Parse(xml, "https://example.org/rss");
+
+        Assert.Equal(60, feed.Items.Count);
+        Assert.Equal("新闻64", feed.Items[0].Title);
+        Assert.Equal("新闻5", feed.Items[^1].Title);
+    }
+
+    [Fact]
+    public void 来源筛选按地址区分同名订阅且不受总榜上限影响()
+    {
+        RssNewsState state = new()
+        {
+            Items = Enumerable.Range(0, 180).Select(index => new RssNewsItem
+            {
+                Title = index.ToString(),
+                SourceName = "同名",
+                SourceUrl = $"https://example.org/{index / 60}"
+            }).ToArray()
+        };
+
+        Assert.Equal(150, state.GetDisplayItems(null).Count());
+        Assert.Equal(60, state.GetDisplayItems("https://example.org/2").Count());
+        Assert.Empty(state.GetDisplayItems("https://example.org/3"));
+    }
+
+    [Fact]
+    public async Task 同一链接已读状态在刷新和重启后保留且取消订阅后清除()
+    {
+        using TemporaryCacheDirectory cache = new();
+        const string link = "https://example.org/A";
+        RssSubscription subscription = new() { Url = "https://example.org/rss" };
+        StubHttpMessageHandler handler = new((_, _) => Task.FromResult(XmlResponse(BuildRss(
+            "来源", ("标题", link, DateTimeOffset.UtcNow), ("另一篇", "https://example.org/a", DateTimeOffset.UtcNow)))));
+        using (RssNewsService service = new(cache.DirectoryPath, handler))
+        {
+            service.Configure([subscription]);
+            await service.RefreshAsync();
+            service.MarkRead(link);
+            await service.RefreshAsync();
+            Assert.Equal(link, Assert.Single(service.State.Items, item => item.IsRead).Link);
+        }
+
+        using RssNewsService restored = new(cache.DirectoryPath);
+        restored.Configure([subscription]);
+        Assert.Equal(link, Assert.Single(restored.State.Items, item => item.IsRead).Link);
+        restored.Configure([]);
+        await restored.RefreshAsync();
+        string json = await File.ReadAllTextAsync(Path.Combine(cache.DirectoryPath, "rss-cache.json"));
+        Assert.Empty(JsonSerializer.Deserialize<RssNewsCache>(json)!.ReadLinks);
+    }
+
+    [Fact]
+    public async Task 响应头到达后正文超时不阻塞正常来源()
+    {
+        using TemporaryCacheDirectory cache = new();
+        StubHttpMessageHandler handler = new((request, _) => Task.FromResult(
+            request.RequestUri!.AbsolutePath == "/slow"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledBody()) }
+                : XmlResponse(BuildRss("正常", ("快讯", "https://example.org/1", DateTimeOffset.Now)))));
+        using RssNewsService service = new(cache.DirectoryPath, handler) { RequestTimeout = TimeSpan.FromMilliseconds(150) };
+        service.Configure([new RssSubscription { Url = "https://example.org/slow" },
+            new RssSubscription { Url = "https://example.org/fast" }]);
+
+        await service.RefreshAsync().WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert.False(service.State.IsRefreshing);
+        Assert.Equal("请求超时", service.State.Feeds[0].Error);
+        Assert.Equal("快讯", Assert.Single(service.State.Items).Title);
+    }
+
+    private sealed class StalledBody : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+
+            return 0;
+        }
+    }
+
+    [Fact]
+    public void 支持短刷新间隔且无效值回退到三十分钟()
+    {
+        Assert.Equal([5, 10, 15, 30, 60, 120, 240], RssNewsService.SupportedRefreshMinutes);
+        Assert.All(RssNewsService.SupportedRefreshMinutes, value => Assert.Equal(value, RssNewsService.NormalizeRefreshMinutes(value)));
+        Assert.Equal(30, RssNewsService.NormalizeRefreshMinutes(0));
+    }
+
+    [Theory]
+    [InlineData(0, "刚刚")]
+    [InlineData(5, "5 分钟前")]
+    [InlineData(60, "1 小时前")]
+    [InlineData(1439, "23 小时前")]
+    public void 近期新闻使用相对发布时间(int minutes, string expected)
+    {
+        DateTimeOffset now = DateTimeOffset.Now;
+
+        Assert.Equal(expected, RssNewsItem.FormatPublishedTime(now.AddMinutes(-minutes), now));
+        Assert.Equal(string.Empty, RssNewsItem.FormatPublishedTime(null, now));
     }
 
     private static string BuildRss(

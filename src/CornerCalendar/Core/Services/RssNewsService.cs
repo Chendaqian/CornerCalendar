@@ -17,6 +17,8 @@ internal sealed class RssNewsCache
     }
 
     public List<RssCachedFeed> Feeds { get; set; } = new();
+
+    public List<string> ReadLinks { get; set; } = new();
 }
 
 internal sealed class RssCachedFeed
@@ -43,16 +45,17 @@ public sealed class RssNewsService : IDisposable
     public const int MaxSubscriptions = 20;
 
     private const int MaxConcurrentRequests = 4;
-    private const int MaxDisplayedItems = 150;
     private const int MaxResponseBytes = 5_000_000;
 
-    private static readonly int[] RefreshOptions = [30, 60, 120, 240];
+    private static readonly int[] RefreshOptions = [5, 10, 15, 30, 60, 120, 240];
     private static readonly JsonSerializerOptions CacheJsonOptions = new() { WriteIndented = true };
     private static readonly Regex XmlEncodingPattern = new(
         @"^\s*<\?xml\b[^>]*\bencoding\s*=\s*(?:""(?<name>[^""]+)""|'(?<name>[^']+)')",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly object _sync = new();
+    private readonly object _cacheWriteLock = new();
+    private readonly HashSet<string> _readLinks = new(StringComparer.Ordinal);
     private readonly HttpClient _httpClient;
     private readonly string _cachePath;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
@@ -79,7 +82,7 @@ public sealed class RssNewsService : IDisposable
         };
         _httpClient = new HttpClient(effectiveHandler, disposeHandler: true)
         {
-            Timeout = TimeSpan.FromSeconds(15)
+            Timeout = Timeout.InfiniteTimeSpan
         };
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("CornerCalendar/1.0 (RSS Reader)");
         _httpClient.DefaultRequestHeaders.Accept.ParseAdd("application/rss+xml");
@@ -95,6 +98,8 @@ public sealed class RssNewsService : IDisposable
         }
     }
 
+    internal TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
     public event EventHandler? StateChanged;
 
     public RssNewsState State
@@ -106,6 +111,20 @@ public sealed class RssNewsService : IDisposable
                 return _state;
             }
         }
+    }
+
+    public void MarkRead(string link)
+    {
+        lock (_sync)
+        {
+            if (string.IsNullOrEmpty(link) || !_state.Items.Any(item => item.Link == link) || !_readLinks.Add(link))
+                return;
+
+            _state = BuildStateLocked(_state.RefreshError);
+        }
+
+        RaiseStateChanged();
+        SaveCache();
     }
 
     public static IReadOnlyList<int> SupportedRefreshMinutes => RefreshOptions;
@@ -189,6 +208,9 @@ public sealed class RssNewsService : IDisposable
             List<RssSubscription> subscriptions;
             lock (_sync)
             {
+                if (_subscriptions.Count == 0 && _cache.Count == 0)
+                    return;
+
                 configurationVersion = _configurationVersion;
                 subscriptions = _subscriptions
                     .Select(subscription => new RssSubscription
@@ -216,6 +238,7 @@ public sealed class RssNewsService : IDisposable
                     {
                         cacheCleared = _cache.Count > 0;
                         _cache.Clear();
+                        _readLinks.Clear();
                     }
 
                     _isRefreshing = false;
@@ -274,6 +297,8 @@ public sealed class RssNewsService : IDisposable
                         _cache.Remove(url);
                         cacheChanged = true;
                     }
+
+                    RetainCachedReadLinks();
                 }
 
                 _isRefreshing = false;
@@ -344,7 +369,9 @@ public sealed class RssNewsService : IDisposable
             await _downloadSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                RssParsedFeed feed = await DownloadFeedAsync(subscription.Url, cancellationToken).ConfigureAwait(false);
+                using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(RequestTimeout);
+                RssParsedFeed feed = await DownloadFeedAsync(subscription.Url, timeout.Token).ConfigureAwait(false);
                 return new FeedFetchResult(feed, null);
             }
             finally
@@ -453,7 +480,7 @@ public sealed class RssNewsService : IDisposable
     {
         return exception switch
         {
-            TaskCanceledException or TimeoutException => "请求超时",
+            OperationCanceledException or TimeoutException => "请求超时",
             FormatException format => format.Message,
             HttpRequestException => "无法连接订阅源",
             IOException => "读取响应失败",
@@ -510,6 +537,8 @@ public sealed class RssNewsService : IDisposable
                         Link = item.Link,
                         Summary = item.Summary,
                         SourceName = name,
+                        SourceUrl = subscription.Url,
+                        IsRead = _readLinks.Contains(item.Link),
                         PublishedAt = item.PublishedAt
                     },
                     sourceIndex,
@@ -521,7 +550,6 @@ public sealed class RssNewsService : IDisposable
             .OrderByDescending(entry => entry.Item.PublishedAt ?? DateTimeOffset.MinValue)
             .ThenBy(entry => entry.SourceOrder)
             .ThenBy(entry => entry.ItemOrder)
-            .Take(MaxDisplayedItems)
             .Select(entry => entry.Item)
             .ToList();
 
@@ -533,6 +561,12 @@ public sealed class RssNewsService : IDisposable
             IsRefreshing = _isRefreshing,
             RefreshError = refreshError
         };
+    }
+
+    private void RetainCachedReadLinks()
+    {
+        if (_readLinks.Count > 0)
+            _readLinks.IntersectWith(_cache.Values.SelectMany(feed => feed.Items).Select(item => item.Link));
     }
 
     private void LoadCache()
@@ -573,15 +607,25 @@ public sealed class RssNewsService : IDisposable
                     .ToList();
                 _cache[feed.Url.Trim()] = feed;
             }
+
+            _readLinks.UnionWith(cache.ReadLinks ?? []);
+            RetainCachedReadLinks();
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"CornerCalendar RSS: failed to load cache: {ex}");
             _cache.Clear();
+            _readLinks.Clear();
         }
     }
 
     private void SaveCache()
+    {
+        lock (_cacheWriteLock)
+            WriteCacheSnapshot();
+    }
+
+    private void WriteCacheSnapshot()
     {
         try
         {
@@ -590,7 +634,8 @@ public sealed class RssNewsService : IDisposable
             {
                 snapshot = new RssNewsCache
                 {
-                    Feeds = _cache.Values.ToList()
+                    Feeds = _cache.Values.ToList(),
+                    ReadLinks = _readLinks.ToList()
                 };
             }
 

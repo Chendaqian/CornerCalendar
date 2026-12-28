@@ -19,6 +19,7 @@ public partial class PopupWindow : Window
 
     /// <summary>最近一次弹出时的目标显示器（由任务栏点击或托盘点击传入），尺寸变化后按它重新定位。</summary>
     private nint _targetMonitor;
+    private bool _repositionPending;
 
     private readonly IHistoryTodayService _historyTodayService;
     private EventDetailWindow? _detailWindow;
@@ -62,7 +63,8 @@ public partial class PopupWindow : Window
 
         Loaded += OnLoaded;
         _clockTimer.Tick += UpdateClockHands;
-        IsVisibleChanged += OnClockVisibilityChanged;
+        WeatherSection.Visibility = _settings.WeatherEnabled ? Visibility.Visible : Visibility.Collapsed;
+        WeatherSection.IsVisibleChanged += OnClockVisibilityChanged;
 
         // 窗口尺寸变化时重新定位（异步加载事件后窗口变高）
         SizeChanged += OnSizeChanged;
@@ -80,7 +82,7 @@ public partial class PopupWindow : Window
 
     private void OnClockVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (IsVisible)
+        if (WeatherSection.IsVisible)
         {
             UpdateClockHands(this, EventArgs.Empty);
             _clockTimer.Start();
@@ -148,6 +150,7 @@ public partial class PopupWindow : Window
             RootBorder.Opacity = 0;
             PopupSlide.Y = PopupTravel;
             UpdateSenScheduleButton();
+            UpdateRssButton();
             _ = _calendarViewModel.RefreshForNewDayAsync();
             StartWeatherLoad();
             Show();
@@ -228,11 +231,9 @@ public partial class PopupWindow : Window
         WeatherPageText.Text = $"{_weatherIndex + 1}/{count}";
         bool canSwitch = count > 1;
         WeatherPager.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
-        PreviousWeatherButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
-        NextWeatherButton.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void StartWeatherLoad(bool forceRefresh = false)
+    private void CancelWeatherLoad()
     {
         if (_weatherLoadCts != null)
         {
@@ -246,6 +247,13 @@ public partial class PopupWindow : Window
                 _weatherLoadCts = null;
             }
         }
+    }
+
+    private void StartWeatherLoad(bool forceRefresh = false)
+    {
+        CancelWeatherLoad();
+        if (!_settings.WeatherEnabled)
+            return;
 
         _weatherLoadCts = new CancellationTokenSource();
         _ = LoadWeatherAsync(_weatherIndex, _weatherLoadCts.Token, forceRefresh);
@@ -413,7 +421,17 @@ public partial class PopupWindow : Window
     /// </summary>
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
+        if (!IsPopupOpen || _repositionPending)
+            return;
+
+        // 等新布局完成后再定位，避免在 SizeChanged 中重复修改原生窗口尺寸。
+        _repositionPending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _repositionPending = false;
+            if (IsPopupOpen && IsVisible)
+                WindowPositionHelper.PositionNearTaskbar(this, _targetMonitor);
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>
@@ -455,6 +473,18 @@ public partial class PopupWindow : Window
         WeatherSection.SetResourceReference(Border.BackgroundProperty, resourceKey);
     }
 
+    internal void UpdateRssButton()
+    {
+        bool isOpen = App.IsRssNewsWindowOpen;
+        if (isOpen)
+            RssButton.SetResourceReference(BackgroundProperty, "SelectedBrush");
+        else
+            RssButton.ClearValue(BackgroundProperty);
+
+        RssButton.SetResourceReference(ForegroundProperty, isOpen ? "TodayAccentBrush" : "TextSecondaryBrush");
+        RssButton.ToolTip = isOpen ? "关闭新闻" : "打开新闻";
+    }
+
     private void UpdateSenScheduleButton()
     {
         bool enabled = SenScheduleFeatureGate.IsUnlocked && _settings.SenScheduleEnabled;
@@ -485,6 +515,16 @@ public partial class PopupWindow : Window
     /// </summary>
     public void RefreshWeatherSettings()
     {
+        WeatherSection.Visibility = _settings.WeatherEnabled ? Visibility.Visible : Visibility.Collapsed;
+        if (!_settings.WeatherEnabled)
+        {
+            CancelWeatherLoad();
+            _pendingForecastOpen = false;
+            _currentWeather = null;
+            CloseWeatherForecastWindow();
+            return;
+        }
+
         string? currentLocation = _weatherIndex >= 0 && _weatherIndex < _weatherLocations.Count
             ? _weatherLocations[_weatherIndex]
             : null;
@@ -664,20 +704,9 @@ public partial class PopupWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _clockTimer.Stop();
-        IsVisibleChanged -= OnClockVisibilityChanged;
+        WeatherSection.IsVisibleChanged -= OnClockVisibilityChanged;
         DisposeChildWindows();
-        if (_weatherLoadCts != null)
-        {
-            try
-            {
-                _weatherLoadCts.Cancel();
-            }
-            finally
-            {
-                _weatherLoadCts.Dispose();
-                _weatherLoadCts = null;
-            }
-        }
+        CancelWeatherLoad();
         _dayChangeTimer.Stop();
         _calendarViewModel.Dispose(); // 释放数据源服务持有的资源（ICS HttpClient 等）
         base.OnClosed(e);
@@ -726,7 +755,7 @@ public partial class PopupWindow : Window
 
     private void OnRssClick(object sender, RoutedEventArgs e)
     {
-        App.ShowRssNewsWindow(this);
+        App.ToggleRssNewsWindow(this);
     }
 
     private void OnSenScheduleClick(object sender, RoutedEventArgs e)

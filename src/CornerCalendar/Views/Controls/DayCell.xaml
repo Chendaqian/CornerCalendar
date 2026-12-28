@@ -6,6 +6,12 @@
              MouseLeftButtonUp="OnDayClick">
 
     <Grid>
+        <Border x:Name="TodayBackground" Margin="0,1" CornerRadius="9"
+                Background="{DynamicResource SelectedFillBrush}" Visibility="Collapsed" />
+        <Border x:Name="SelectionBorder" Margin="0,1" CornerRadius="9"
+                BorderBrush="{DynamicResource TodayAccentBrush}" BorderThickness="1"
+                Visibility="Collapsed" />
+
         <!-- 森日程角标：左上角，与右上角班/休角标镜像对称（同尺寸 16x16、同边距），语义色浅底 + 深色文字 -->
         <Border x:Name="SenBadge"
                 Width="16" Height="16"
@@ -45,29 +51,14 @@
                        VerticalAlignment="Center" />
         </Border>
 
-        <!-- 日期格头部：圆圈与数字共用一个 26×26 的定位框，保证数字在圆内垂直居中。
-             圆圈由 28 缩到 26，配合 1.1 倍窗口缩放后视觉直径仍约 28px，上下留白更均匀。 -->
         <Grid Width="26" Height="26"
               HorizontalAlignment="Center"
               VerticalAlignment="Top"
               Margin="0,7,0,0">
 
-            <!-- 森日程阶段圆圈；今日和蓝色选中圆圈位于更高视觉层 -->
             <Ellipse x:Name="SenCircle"
                      StrokeThickness="2"
                      Fill="Transparent"
-                     Visibility="Collapsed" />
-
-            <!-- 今日高亮圆形背景（缩小，不遮挡农历） -->
-            <Ellipse x:Name="TodayCircle"
-                     Fill="{DynamicResource TodayAccentBrush}"
-                     Visibility="Collapsed" />
-
-            <!-- 选中日期：浅蓝半透明填充 + 1.5px 描边，形成完整的高亮按钮 -->
-            <Ellipse x:Name="SelectedCircle"
-                     Stroke="{DynamicResource TodayAccentBrush}"
-                     StrokeThickness="1.5"
-                     Fill="{DynamicResource SelectedFillBrush}"
                      Visibility="Collapsed" />
 
             <!-- 日期数字 -->
@@ -79,19 +70,6 @@
                        VerticalAlignment="Center"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
         </Grid>
-
-        <!-- 今天同时被选中：实心圆外再加一圈淡色同心环，避免点击今天没有样式反馈。
-             环放在 26×26 头部框之外，否则超出布局槽会被裁剪成四段弧。 -->
-        <Ellipse x:Name="TodaySelectedRing"
-                 Width="32" Height="32"
-                 HorizontalAlignment="Center"
-                 VerticalAlignment="Top"
-                 Margin="0,4,0,0"
-                 Stroke="{DynamicResource TodayAccentBrush}"
-                 StrokeThickness="1.5"
-                 Fill="Transparent"
-                 Opacity="0.5"
-                 Visibility="Collapsed" />
 
         <!-- 单行日历附加信息：节日优先，否则显示农历日（可见性由代码后台控制）。
              固定宽度 + 省略号，避免超长名称被等比压缩成不可读的小字。 -->

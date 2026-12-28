@@ -56,6 +56,8 @@ public class AppSettings
     // RSS / Atom 后台刷新频率（分钟），默认 30 分钟
     public int RssRefreshMinutes { get; set; } = 30;
 
+    public bool ShowRssNewsToolTips { get; set; } = true;
+
     // 森日程功能是否在界面中显示，默认隐藏；仅由设置窗口标题五连击切换
     public bool SenScheduleFeatureVisible { get; set; } = false;
 
@@ -123,6 +125,8 @@ public class AppSettings
 
     // 是否在托盘显示跑者；关闭后显示默认托盘图标，并停止 CPU 采样
     public bool ShowRunnerInTray { get; set; } = true;
+
+    public bool WeatherEnabled { get; set; } = true;
 
     // 天气位置列表：空字符串表示使用公网 IP 自动定位
     public List<string> WeatherLocations { get; set; } = new() { "北京", "大连", "成都" };

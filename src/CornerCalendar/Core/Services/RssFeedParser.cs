@@ -13,8 +13,8 @@ namespace CornerCalendar.Core.Services;
 /// </summary>
 internal static partial class RssFeedParser
 {
-    internal const int MaxItemsPerFeed = 30;
-    private const int MaxSummaryLength = 180;
+    internal const int MaxItemsPerFeed = 60;
+    private const int MaxSummaryLength = 480;
     private const long MaxDocumentCharacters = 5_000_000;
 
     private static readonly Regex ScriptStylePattern = new(
@@ -116,25 +116,24 @@ internal static partial class RssFeedParser
 
     private static List<RssFeedItem> ReadItems(IEnumerable<XElement> elements, string sourceUrl)
     {
-        List<RssFeedItem> items = new();
-        foreach (XElement element in elements)
+        List<RssFeedItem> items = new(MaxItemsPerFeed);
+        foreach ((XElement element, DateTimeOffset? publishedAt) in elements
+            .Select(element => (Element: element, PublishedAt: ReadPublishedAt(element)))
+            .OrderByDescending(entry => entry.PublishedAt))
         {
-            if (items.Count >= MaxItemsPerFeed)
-            {
-                break;
-            }
+            RssFeedItem? item = ReadItem(element, sourceUrl, publishedAt);
+            if (item is null)
+                continue;
 
-            RssFeedItem? item = ReadItem(element, sourceUrl);
-            if (item is not null)
-            {
-                items.Add(item);
-            }
+            items.Add(item);
+            if (items.Count == MaxItemsPerFeed)
+                break;
         }
 
         return items;
     }
 
-    private static RssFeedItem? ReadItem(XElement element, string sourceUrl)
+    private static RssFeedItem? ReadItem(XElement element, string sourceUrl, DateTimeOffset? publishedAt)
     {
         string title = CleanText(ReadChildValue(element, "title"));
         if (string.IsNullOrWhiteSpace(title))
@@ -159,7 +158,7 @@ internal static partial class RssFeedParser
             Title = title,
             Link = ReadLink(element, sourceUrl),
             Summary = summary,
-            PublishedAt = ReadPublishedAt(element)
+            PublishedAt = publishedAt
         };
     }
 

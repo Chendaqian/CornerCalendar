@@ -61,350 +61,365 @@
             <TranslateTransform x:Name="PopupSlide" />
         </Border.RenderTransform>
 
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />  <!-- 天气 -->
-                <RowDefinition Height="Auto" />  <!-- 日历 -->
-                <RowDefinition Height="Auto" />  <!-- 分隔线 + 事件区域 -->
-            </Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False">
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBarStyle}" />
+            </ScrollViewer.Resources>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />  <!-- 天气 -->
+                    <RowDefinition Height="Auto" />  <!-- 日历 -->
+                    <RowDefinition Height="Auto" />  <!-- 分隔线 + 事件区域 -->
+                </Grid.RowDefinitions>
 
-            <!-- 天气摘要：多个位置时使用左右按钮切换 -->
-            <Border Grid.Row="0" x:Name="WeatherSection"
-                    Margin="10,8,10,0"
-                    Padding="8,8,10,8"
-                    Background="{DynamicResource WeatherSurfaceDefaultBrush}"
-                    CornerRadius="8"
-                    Cursor="Hand"
-                    PreviewMouseLeftButtonUp="OnWeatherSectionPreviewMouseLeftButtonUp"
-                    ToolTipService.InitialShowDelay="200">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" MinWidth="110" MaxWidth="160" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" MinWidth="100" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <!-- 天气摘要：多个位置时使用左右按钮切换 -->
+                <Border Grid.Row="0" x:Name="WeatherSection"
+                        Margin="10,8,10,0"
+                        Padding="2,8"
+                        Background="{DynamicResource WeatherSurfaceDefaultBrush}"
+                        CornerRadius="8"
+                        Cursor="Hand"
+                        PreviewMouseLeftButtonUp="OnWeatherSectionPreviewMouseLeftButtonUp"
+                        ToolTipService.InitialShowDelay="200">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="38" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="22" />
+                        </Grid.ColumnDefinitions>
 
-                    <ContentControl Grid.Row="1" Grid.Column="0"
-                                    x:Name="WeatherIconHost"
-                                    Width="30"
-                                    Height="30"
-                                    Margin="0,0,10,0"
-                                    VerticalAlignment="Center" />
+                        <ContentControl Grid.Column="1"
+                                        x:Name="WeatherIconHost"
+                                        Width="30"
+                                        Height="30"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center" />
 
-                    <!-- 主视觉：城市与温度同一行，温度放大加粗作为绝对视觉中心 -->
-                    <StackPanel Grid.Row="1" Grid.Column="1"
-                                VerticalAlignment="Center">
-                        <Grid HorizontalAlignment="Left">
+                        <!-- 主视觉：城市与温度同一行，温度放大加粗作为绝对视觉中心 -->
+                        <StackPanel Grid.Column="2"
+                                    VerticalAlignment="Center">
+                            <Grid HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="WeatherCityText"
+                                           Text="天气"
+                                           FontSize="{DynamicResource FontSizeSubtitle}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           MaxWidth="120"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" x:Name="WeatherTemperatureText"
+                                           FontSize="{DynamicResource FontSizeHero}"
+                                           FontWeight="Bold"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center">
+                                    <Run x:Name="CurrentTemperatureRun"
+                                         Text="--°"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </TextBlock>
+                            </Grid>
+                            <TextBlock x:Name="WeatherSummaryText"
+                                       FontSize="{DynamicResource FontSizeFootnote}"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       HorizontalAlignment="Left"
+                                       MaxWidth="190"
+                                       Margin="0,2,0,0">
+                                <Run x:Name="WeatherConditionRun"
+                                     Text="加载中..." />
+                                <Run Text=" ｜ 体感 " />
+                                <Run x:Name="WeatherFeelsLikeRun"
+                                     Text="--°" />
+                            </TextBlock>
+                        </StackPanel>
+
+                            <Grid x:Name="WeatherMetricsGrid" Grid.Column="3"
+                                  Margin="8,0,4,0" VerticalAlignment="Center"
+                                  HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="降水"
+                                           FontSize="{DynamicResource FontSizeWeatherMetric}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Margin="6,0,0,0"
+                                           HorizontalAlignment="Right"
+                                           FontSize="{DynamicResource FontSizeWeatherMetric}">
+                                    <Run x:Name="WeatherPrecipitationRun"
+                                         Text="--%"
+                                         Foreground="{DynamicResource TodayAccentBrush}" />
+                                </TextBlock>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="风速" Margin="0,1,0,0"
+                                           FontSize="{DynamicResource FontSizeWeatherMetric}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Margin="6,1,0,0"
+                                           HorizontalAlignment="Right"
+                                           FontSize="{DynamicResource FontSizeWeatherMetric}">
+                                    <Run x:Name="WeatherWindRun"
+                                         Text="-- km/h"
+                                         Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </TextBlock>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="湿度" Margin="0,1,0,0"
+                                           FontSize="{DynamicResource FontSizeWeatherMetric}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Margin="6,1,0,0"
+                                           HorizontalAlignment="Right"
+                                           FontSize="{DynamicResource FontSizeWeatherMetric}">
+                                    <Run x:Name="WeatherHumidityRun"
+                                         Text="--%"
+                                         Foreground="{DynamicResource WeatherHumidityBrush}" />
+                                </TextBlock>
+                            </Grid>
+
+                        <Viewbox Grid.Column="4" Width="85" Height="85" Stretch="Uniform"
+                                 HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <Canvas Width="52" Height="52" ClipToBounds="True">
+                            <Ellipse Width="52" Height="52" Stroke="{DynamicResource BorderBrush}"
+                                     Fill="{DynamicResource CardBackgroundBrush}" />
+                            <Path Data="M26.0,5.0 L26.0,9.0 M36.5,7.8 L35.5,9.5 M44.2,15.5 L42.5,16.5 M47.0,26.0 L43.0,26.0 M44.2,36.5 L42.5,35.5 M36.5,44.2 L35.5,42.5 M26.0,47.0 L26.0,43.0 M15.5,44.2 L16.5,42.5 M7.8,36.5 L9.5,35.5 M5.0,26.0 L9.0,26.0 M7.8,15.5 L9.5,16.5 M15.5,7.8 L16.5,9.5"
+                                  Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.2" />
+                            <Line X1="26" Y1="26" X2="26" Y2="14" StrokeThickness="2.6"
+                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeEndLineCap="Round">
+                                <Line.RenderTransform>
+                                    <RotateTransform x:Name="HourHandRotation" CenterX="26" CenterY="26" />
+                                </Line.RenderTransform>
+                            </Line>
+                            <Line X1="26" Y1="26" X2="26" Y2="9" StrokeThickness="1.8"
+                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeEndLineCap="Round">
+                                <Line.RenderTransform>
+                                    <RotateTransform x:Name="MinuteHandRotation" CenterX="26" CenterY="26" />
+                                </Line.RenderTransform>
+                            </Line>
+                            <Line X1="26" Y1="26" X2="26" Y2="7" StrokeThickness="1"
+                                  Stroke="{DynamicResource TodayAccentBrush}" StrokeEndLineCap="Round">
+                                <Line.RenderTransform>
+                                    <RotateTransform x:Name="SecondHandRotation" CenterX="26" CenterY="26" />
+                                </Line.RenderTransform>
+                            </Line>
+                            <Ellipse Width="4" Height="4" Canvas.Left="24" Canvas.Top="24"
+                                     Fill="{DynamicResource TodayAccentBrush}" />
+                        </Canvas>
+                        </Viewbox>
+
+                        <Grid Grid.ColumnSpan="6">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="Visibility" Value="Hidden" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=WeatherSection}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.Resources>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                    <Setter Property="Width" Value="22" />
+                                    <Setter Property="MinHeight" Value="22" />
+                                    <Setter Property="Height" Value="22" />
+                                    <Setter Property="Foreground" Value="{DynamicResource WeatherPagerTextBrush}" />
+                                </Style>
+                            </Grid.Resources>
+                            <Grid x:Name="WeatherPager">
+                                <Button HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Click="OnPreviousWeatherClick" ToolTip="上一个天气位置">
+                                    <Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14"
+                                          Data="{StaticResource PreviousIconGeometry}" />
+                                </Button>
+                                <TextBlock x:Name="WeatherPageText" HorizontalAlignment="Left"
+                                           VerticalAlignment="Bottom" Margin="20,0,0,4" Width="34"
+                                           TextAlignment="Center" IsHitTestVisible="False"
+                                           FontSize="{DynamicResource FontSizeFootnote}"
+                                           Foreground="{DynamicResource WeatherPagerTextBrush}" />
+                                <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Click="OnNextWeatherClick" ToolTip="下一个天气位置">
+                                    <Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14"
+                                          Data="{StaticResource NextIconGeometry}" />
+                                </Button>
+                            </Grid>
+                            <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-5,0,0"
+                                    Click="OnRefreshWeatherClick" ToolTip="刷新当前天气">
+                                <Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14"
+                                      Data="{StaticResource RefreshIconGeometry}" />
+                            </Button>
+                        </Grid>
+                    </Grid>
+                </Border>
+                <!-- 月历控件 -->
+                <local:MonthCalendar Grid.Row="1"
+                                     x:Name="Calendar"
+                                     Margin="10,6,10,6" />
+
+                <!-- 近期事件：浅色卡片区域，与上方日历形成层级（顶部圆角 16） -->
+                <Border Grid.Row="2"
+                        Background="{DynamicResource SurfaceBrush}"
+                        CornerRadius="16,16,12,12"
+                        Margin="6,0,6,0"
+                        Padding="0,0,0,2">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />  <!-- 标题栏（近期事件 + 功能图标） -->
+                            <!-- 固定两条日程的高度；超出时在卡片内滚动 -->
+                            <RowDefinition Height="106" />
+                        </Grid.RowDefinitions>
+
+                        <!-- 标题栏：左侧"近期事件"，右侧功能图标缩小并拉开间距 -->
+                        <Grid Grid.Row="0" Margin="14,7,8,3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="WeatherCityText"
-                                       Text="天气"
-                                       FontSize="{DynamicResource FontSizeSubtitle}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="120"
-                                       VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" x:Name="WeatherTemperatureText"
-                                       FontSize="{DynamicResource FontSizeHero}"
-                                       FontWeight="Bold"
-                                       Margin="20,0,0,0"
-                                       VerticalAlignment="Center">
-                                <Run x:Name="CurrentTemperatureRun"
-                                     Text="--°"
-                                     Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </TextBlock>
-                        </Grid>
-                        <TextBlock x:Name="WeatherSummaryText"
-                                   FontSize="{DynamicResource FontSizeFootnote}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis"
-                                   HorizontalAlignment="Left"
-                                   MaxWidth="190"
-                                   Margin="0,2,0,0">
-                            <Run x:Name="WeatherConditionRun"
-                                 Text="加载中..." />
-                            <Run Text=" ｜ 体感 " />
-                            <Run x:Name="WeatherFeelsLikeRun"
-                                 Text="--°" />
-                        </TextBlock>
-                    </StackPanel>
 
-                    <!-- 操作按钮放在左上方，指标贴近天气文字 -->
-                        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal"
-                                    HorizontalAlignment="Left" Margin="0,0,0,4">
-                            <StackPanel x:Name="WeatherPager"
-                                        Orientation="Horizontal"
-                                        VerticalAlignment="Center"
-                                        Margin="0,0,8,0">
-                                <Button Style="{StaticResource IconButtonStyle}" x:Name="PreviousWeatherButton"
-                                        FontSize="{DynamicResource FontSizeSecondary}" Padding="0" Margin="0"
-                                         BorderThickness="0"
-                                        Foreground="{DynamicResource WeatherPagerTextBrush}"
-                                        Cursor="Hand" Click="OnPreviousWeatherClick"
-                                        ToolTip="上一个天气位置" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource PreviousIconGeometry}" /></Button>
-                                <TextBlock x:Name="WeatherPageText" MinWidth="20"
-                                           Text="1/1" TextAlignment="Center" Margin="2,0"
-                                           FontSize="{DynamicResource FontSizeFootnote}"
-                                           Foreground="{DynamicResource WeatherPagerTextBrush}"
-                                           VerticalAlignment="Center" />
-                                <Button Style="{StaticResource IconButtonStyle}" x:Name="NextWeatherButton"
-                                        FontSize="{DynamicResource FontSizeSecondary}" Padding="0" Margin="0"
-                                         BorderThickness="0"
-                                        Foreground="{DynamicResource WeatherPagerTextBrush}"
-                                        Cursor="Hand" Click="OnNextWeatherClick"
-                                        ToolTip="下一个天气位置" ><Path Style="{StaticResource ActionIconStyle}" Width="14" Height="14" Data="{StaticResource NextIconGeometry}" /></Button>
-                            </StackPanel>
-                            <Button Style="{StaticResource IconButtonStyle}" x:Name="RefreshWeatherButton" Padding="0"
-                                     BorderThickness="0"
-                                    Cursor="Hand" Click="OnRefreshWeatherClick"
-                                    ToolTip="刷新当前天气">
+                            <TextBlock Grid.Column="0"
+                                       Text="近期事件"
+                                       FontSize="{DynamicResource FontSizeSecondary}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+
+                            <!-- 刷新按钮 -->
+                            <Button Style="{StaticResource IconButtonStyle}" Grid.Column="2"
+                                    x:Name="RefreshButton"
+
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="OnRefreshClick"
+                                    ToolTip="刷新日历"
+                                    Margin="4,0,0,0">
                                 <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource RefreshIconGeometry}" />
                             </Button>
-                        </StackPanel>
 
-                        <Grid x:Name="WeatherMetricsGrid" Grid.Column="2" Grid.Row="1"
-                              Margin="8,0,4,0" VerticalAlignment="Center"
-                              HorizontalAlignment="Left">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                            <!-- 新闻按钮：切换独立新闻浮窗，不随主面板收起而隐藏 -->
+                            <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1"
+                                    x:Name="RssButton"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="OnRssClick"
+                                    ToolTip="打开新闻"
+                                    Margin="4,0,0,0">
+                                <Grid Width="14" Height="14"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Style="{StaticResource ActionIconStyle}"
+                                          Stroke="{Binding Foreground, ElementName=RssButton}"
+                                          Data="{StaticResource RssIconGeometry}" />
+                                    <Ellipse Width="2.1" Height="2.1"
+                                             Margin="-0.175,0,0,-0.175"
+                                             HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                             Fill="{Binding Foreground, ElementName=RssButton}" />
+                                </Grid>
+                            </Button>
 
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="降水"
-                                       FontSize="{DynamicResource FontSizeWeatherMetric}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Grid.Row="0" Grid.Column="1" Margin="6,0,0,0"
-                                       HorizontalAlignment="Right"
-                                       FontSize="{DynamicResource FontSizeWeatherMetric}">
-                                <Run x:Name="WeatherPrecipitationRun"
-                                     Text="--%"
-                                     Foreground="{DynamicResource TodayAccentBrush}" />
-                            </TextBlock>
+                            <!-- 森日程开关 -->
+                            <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
+                                    x:Name="SenScheduleButton"
 
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="风速" Margin="0,1,0,0"
-                                       FontSize="{DynamicResource FontSizeWeatherMetric}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Margin="6,1,0,0"
-                                       HorizontalAlignment="Right"
-                                       FontSize="{DynamicResource FontSizeWeatherMetric}">
-                                <Run x:Name="WeatherWindRun"
-                                     Text="-- km/h"
-                                     Foreground="{DynamicResource TextSecondaryBrush}" />
-                            </TextBlock>
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="OnSenScheduleClick"
+                                    ToolTip="隐藏森日程"
+                                    Margin="4,0,0,0">
+                                <TextBlock x:Name="SenScheduleButtonText"
+                                           Text="森"
+                                           FontSize="{DynamicResource FontSizeFootnote}"
+                                           FontWeight="Normal"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Button>
 
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="湿度" Margin="0,1,0,0"
-                                       FontSize="{DynamicResource FontSizeWeatherMetric}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Margin="6,1,0,0"
-                                       HorizontalAlignment="Right"
-                                       FontSize="{DynamicResource FontSizeWeatherMetric}">
-                                <Run x:Name="WeatherHumidityRun"
-                                     Text="--%"
-                                     Foreground="{DynamicResource WeatherHumidityBrush}" />
-                            </TextBlock>
+                            <!-- 齿轮图标按钮 -->
+                            <Button Style="{StaticResource IconButtonStyle}" Grid.Column="4"
+                                    x:Name="SettingsButton"
+
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="OnSettingsClick"
+                                    ToolTip="设置"
+                                    Margin="4,0,0,0">
+                                <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource PopupSettingsIconGeometry}" />
+                            </Button>
+
+                            <!-- 关闭按钮：只有显式点击这里才隐藏主窗口 -->
+                            <Button Grid.Column="5"
+                                    x:Name="ClosePopupButton"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    Click="OnClosePopupClick"
+                                    ToolTip="关闭日历"
+                                    Margin="4,0,0,0">
+                                <Path Style="{StaticResource ActionIconStyle}"
+                                      Data="{StaticResource CloseIconGeometry}" />
+                            </Button>
                         </Grid>
 
-                    <Viewbox Grid.Column="3" Grid.RowSpan="2" Width="85" Height="85" Stretch="Uniform"
-                             HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False">
-                    <Canvas Width="52" Height="52" ClipToBounds="True">
-                        <Ellipse Width="52" Height="52" Stroke="{DynamicResource BorderBrush}"
-                                 Fill="{DynamicResource CardBackgroundBrush}" />
-                        <Path Data="M26.0,5.0 L26.0,9.0 M36.5,7.8 L35.5,9.5 M44.2,15.5 L42.5,16.5 M47.0,26.0 L43.0,26.0 M44.2,36.5 L42.5,35.5 M36.5,44.2 L35.5,42.5 M26.0,47.0 L26.0,43.0 M15.5,44.2 L16.5,42.5 M7.8,36.5 L9.5,35.5 M5.0,26.0 L9.0,26.0 M7.8,15.5 L9.5,16.5 M15.5,7.8 L16.5,9.5"
-                              Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.2" />
-                        <Line X1="26" Y1="26" X2="26" Y2="14" StrokeThickness="2.6"
-                              Stroke="{DynamicResource TextPrimaryBrush}" StrokeEndLineCap="Round">
-                            <Line.RenderTransform>
-                                <RotateTransform x:Name="HourHandRotation" CenterX="26" CenterY="26" />
-                            </Line.RenderTransform>
-                        </Line>
-                        <Line X1="26" Y1="26" X2="26" Y2="9" StrokeThickness="1.8"
-                              Stroke="{DynamicResource TextPrimaryBrush}" StrokeEndLineCap="Round">
-                            <Line.RenderTransform>
-                                <RotateTransform x:Name="MinuteHandRotation" CenterX="26" CenterY="26" />
-                            </Line.RenderTransform>
-                        </Line>
-                        <Line X1="26" Y1="26" X2="26" Y2="7" StrokeThickness="1"
-                              Stroke="{DynamicResource TodayAccentBrush}" StrokeEndLineCap="Round">
-                            <Line.RenderTransform>
-                                <RotateTransform x:Name="SecondHandRotation" CenterX="26" CenterY="26" />
-                            </Line.RenderTransform>
-                        </Line>
-                        <Ellipse Width="4" Height="4" Canvas.Left="24" Canvas.Top="24"
-                                 Fill="{DynamicResource TodayAccentBrush}" />
-                    </Canvas>
-                    </Viewbox>
-                </Grid>
-            </Border>
-            <!-- 月历控件 -->
-            <local:MonthCalendar Grid.Row="1"
-                                 x:Name="Calendar"
-                                 Margin="10,6,10,6" />
+                        <!-- 事件列表：固定两行高度，超出后在卡片内滚动 -->
+                        <ScrollViewer Grid.Row="1"
+                                      x:Name="EventScrollViewer"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Padding="4,0,4,4">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBarStyle}" />
+                            </ScrollViewer.Resources>
+                            <StackPanel>
+                                <ItemsControl x:Name="EventListControl">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <local:EventItem EventData="{Binding}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
 
-            <!-- 近期事件：浅色卡片区域，与上方日历形成层级（顶部圆角 16） -->
-            <Border Grid.Row="2"
-                    Background="{DynamicResource SurfaceBrush}"
-                    CornerRadius="16,16,12,12"
-                    Margin="6,0,6,0"
-                    Padding="0,0,0,2">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />  <!-- 标题栏（近期事件 + 功能图标） -->
-                        <!-- 固定两条日程的高度；超出时在卡片内滚动 -->
-                        <RowDefinition Height="106" />
-                    </Grid.RowDefinitions>
+                    <!-- 无事件占位文案 -->
+                    <TextBlock Grid.Row="1"
+                               x:Name="NoEventsText"
+                               Text="暂无近期事件"
+                               FontSize="{DynamicResource FontSizeBody}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,0,0,8"
+                               Visibility="Collapsed" />
 
-                    <!-- 标题栏：左侧"近期事件"，右侧功能图标缩小并拉开间距 -->
-                    <Grid Grid.Row="0" Margin="14,7,8,3">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0"
-                                   Text="近期事件"
-                                   FontSize="{DynamicResource FontSizeSecondary}"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" />
-
-                        <!-- 刷新按钮 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="2"
-                                x:Name="RefreshButton"
-
-                                BorderThickness="0"
-                                Cursor="Hand"
-                                Click="OnRefreshClick"
-                                ToolTip="刷新日历"
-                                Margin="4,0,0,0">
-                            <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource RefreshIconGeometry}" />
-                        </Button>
-
-                        <!-- 新闻按钮：打开独立新闻浮窗，不随主面板收起而隐藏 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="1"
-                                x:Name="RssButton"
-                                BorderThickness="0"
-                                Cursor="Hand"
-                                Click="OnRssClick"
-                                ToolTip="打开新闻"
-                                Margin="4,0,0,0">
-                            <Grid Width="14" Height="14"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Path Style="{StaticResource ActionIconStyle}"
-                                      Data="{StaticResource RssIconGeometry}" />
-                                <Ellipse Width="2.1" Height="2.1"
-                                         Margin="-0.175,0,0,-0.175"
-                                         HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                         Fill="{DynamicResource TextSecondaryBrush}" />
-                            </Grid>
-                        </Button>
-
-                        <!-- 森日程开关 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="3"
-                                x:Name="SenScheduleButton"
-
-                                BorderThickness="0"
-                                Cursor="Hand"
-                                Click="OnSenScheduleClick"
-                                ToolTip="隐藏森日程"
-                                Margin="4,0,0,0">
-                            <TextBlock x:Name="SenScheduleButtonText"
-                                       Text="森"
-                                       FontSize="{DynamicResource FontSizeFootnote}"
-                                       FontWeight="Normal"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
-                        </Button>
-
-                        <!-- 齿轮图标按钮 -->
-                        <Button Style="{StaticResource IconButtonStyle}" Grid.Column="4"
-                                x:Name="SettingsButton"
-
-                                BorderThickness="0"
-                                Cursor="Hand"
-                                Click="OnSettingsClick"
-                                ToolTip="设置"
-                                Margin="4,0,0,0">
-                            <Path Style="{StaticResource ActionIconStyle}" Data="{StaticResource PopupSettingsIconGeometry}" />
-                        </Button>
-
-                        <!-- 关闭按钮：只有显式点击这里才隐藏主窗口 -->
-                        <Button Grid.Column="5"
-                                x:Name="ClosePopupButton"
-                                Style="{StaticResource IconButtonStyle}"
-                                Click="OnClosePopupClick"
-                                ToolTip="关闭日历"
-                                Margin="4,0,0,0">
-                            <Path Style="{StaticResource ActionIconStyle}"
-                                  Data="{StaticResource CloseIconGeometry}" />
-                        </Button>
+                    <!-- 数据加载失败提示（ISSUES #12：不再静默显示空日历） -->
+                    <TextBlock Grid.Row="1"
+                               x:Name="LoadErrorText"
+                               Text="日程加载失败，请检查网络或数据源设置"
+                               FontSize="{DynamicResource FontSizeSecondary}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Top"
+                               TextWrapping="Wrap"
+                               Margin="16,10,16,0"
+                               Visibility="Collapsed" />
                     </Grid>
-
-                    <!-- 事件列表：固定两行高度，超出后在卡片内滚动 -->
-                    <ScrollViewer Grid.Row="1"
-                                  x:Name="EventScrollViewer"
-                                  VerticalScrollBarVisibility="Auto"
-                                  Padding="4,0,4,4">
-                        <ScrollViewer.Resources>
-                            <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBarStyle}" />
-                        </ScrollViewer.Resources>
-                        <StackPanel>
-                            <ItemsControl x:Name="EventListControl">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <local:EventItem EventData="{Binding}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-
-                <!-- 无事件占位文案 -->
-                <TextBlock Grid.Row="1"
-                           x:Name="NoEventsText"
-                           Text="暂无近期事件"
-                           FontSize="{DynamicResource FontSizeBody}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           Margin="0,0,0,8"
-                           Visibility="Collapsed" />
-
-                <!-- 数据加载失败提示（ISSUES #12：不再静默显示空日历） -->
-                <TextBlock Grid.Row="1"
-                           x:Name="LoadErrorText"
-                           Text="日程加载失败，请检查网络或数据源设置"
-                           FontSize="{DynamicResource FontSizeSecondary}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Top"
-                           TextWrapping="Wrap"
-                           Margin="16,10,16,0"
-                           Visibility="Collapsed" />
-                </Grid>
-            </Border>
-        </Grid>
+                </Border>
+            </Grid>
+        </ScrollViewer>
     </Border>
 </Window>

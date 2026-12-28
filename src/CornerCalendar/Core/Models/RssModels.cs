@@ -65,13 +65,17 @@ public sealed class RssFeedItem
 /// <summary>
 /// 供独立新闻浮窗显示的内容，来源名称在合并订阅时写入。
 /// </summary>
-public sealed class RssNewsItem
+public sealed record RssNewsItem
 {
     public string Title { get; init; } = "";
 
     public string Link { get; init; } = "";
 
     public string Summary { get; init; } = "";
+
+    public string SourceUrl { get; init; } = string.Empty;
+
+    public bool IsRead { get; init; }
 
     public string SourceName { get; init; } = "";
 
@@ -80,24 +84,29 @@ public sealed class RssNewsItem
     [JsonIgnore]
     public string PublishedText => FormatPublishedTime(PublishedAt);
 
-    [JsonIgnore]
-    public string MetaText => string.IsNullOrWhiteSpace(PublishedText)
-        ? SourceName
-        : $"{SourceName} · {PublishedText}";
+    public static string FormatPublishedTime(DateTimeOffset? value) =>
+        FormatPublishedTime(value, DateTimeOffset.Now);
 
-    public static string FormatPublishedTime(DateTimeOffset? value)
+    internal static string FormatPublishedTime(DateTimeOffset? value, DateTimeOffset now)
     {
         if (value is null)
+            return string.Empty;
+
+        TimeSpan age = now - value.Value;
+        if (age >= TimeSpan.Zero && age < TimeSpan.FromDays(1))
         {
-            return "";
+            if (age.TotalMinutes < 1)
+                return "刚刚";
+
+            return age.TotalHours < 1
+                ? $"{(int)age.TotalMinutes} 分钟前"
+                : $"{(int)age.TotalHours} 小时前";
         }
 
         DateTimeOffset local = value.Value.ToLocalTime();
-        DateTime today = DateTime.Today;
+        DateTime today = now.LocalDateTime.Date;
         if (local.Date == today)
-        {
             return $"今天 {local:HH:mm}";
-        }
 
         if (local.Date == today.AddDays(-1))
         {
@@ -132,6 +141,8 @@ public sealed class RssFeedStatus
 
 public sealed class RssNewsState
 {
+    private const int MaxDisplayedItems = 150;
+
     public static RssNewsState Empty { get; } = new();
 
     public IReadOnlyList<RssNewsItem> Items { get; init; } = [];
@@ -143,4 +154,9 @@ public sealed class RssNewsState
     public bool IsRefreshing { get; init; }
 
     public string? RefreshError { get; init; }
+
+    internal IEnumerable<RssNewsItem> GetDisplayItems(string? sourceUrl) =>
+        sourceUrl is null
+            ? Items.Take(MaxDisplayedItems)
+            : Items.Where(item => item.SourceUrl == sourceUrl);
 }

@@ -113,7 +113,6 @@ public partial class SettingsWindow : Window
     private static readonly string[] FontSizeLabels = { "最小", "较小", "标准", "较大", "最大" };
     private static readonly int[] IcsRefreshValues = { 10, 30, 60, 120 };
     private static readonly int[] WeatherRefreshValues = { 30, 60, 120, 240 };
-    private static readonly int[] RssRefreshValues = { 30, 60, 120, 240 };
 
     private static readonly string[] SubscriptionColors = {
         "#FF6D00", "#0078D4", "#E91E63", "#00897B", "#7B1FA2", "#C62828", "#2E7D32", "#F57F17"
@@ -125,6 +124,8 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
         RssSubscriptionList.ItemsSource = _rssSubscriptions;
+        foreach (int interval in RssNewsService.SupportedRefreshMinutes)
+            RssRefreshCombo.Items.Add(new ComboBoxItem { Content = $"{interval} 分钟", Tag = interval });
 
         _clockPreviewTimer.Tick += (_, _) => UpdateClockPreview();
         ClockFormatPreview.IsVisibleChanged += (_, _) =>
@@ -199,6 +200,7 @@ public partial class SettingsWindow : Window
         SenOnlineUrlTextBox.Text = _settings.SenOnlineUrl;
         SetSenSchedules(_settings.SenSchedules ?? new List<SenScheduleIteration>());
 
+        WeatherEnabledToggle.IsChecked = _settings.WeatherEnabled;
         WeatherProviderCombo.SelectedIndex =
             _settings.WeatherProvider == WeatherProviderKind.QWeather ? 1 : 0;
         WeatherApiUrlTextBox.Text = string.IsNullOrWhiteSpace(_settings.WeatherApiUrl)
@@ -229,8 +231,8 @@ public partial class SettingsWindow : Window
             });
         }
         RefreshRssSubscriptionList();
-        int rssRefreshIndex = Array.IndexOf(RssRefreshValues, _settings.RssRefreshMinutes);
-        RssRefreshCombo.SelectedIndex = rssRefreshIndex >= 0 ? rssRefreshIndex : 0;
+        RssRefreshCombo.SelectedValue = RssNewsService.NormalizeRefreshMinutes(_settings.RssRefreshMinutes);
+        RssNewsToolTipsToggle.IsChecked = _settings.ShowRssNewsToolTips;
 
         ShowHistoryTodayCheckBox.IsChecked = _settings.ShowHistoryToday;
         HashSet<string> historyCategories = (_settings.HistoryCategories ?? new List<string>())
@@ -739,6 +741,7 @@ public partial class SettingsWindow : Window
 
     private void RefreshRssSubscriptionList()
     {
+        RssSubscriptionCountText.Text = $"{_rssSubscriptions.Count} / {RssNewsService.MaxSubscriptions}";
         RssSubscriptionEmptyText.Visibility = _rssSubscriptions.Count == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -1629,6 +1632,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        bool weatherEnabled = WeatherEnabledToggle.IsChecked == true;
         WeatherProviderKind weatherProvider = WeatherProviderCombo.SelectedIndex == 1
             ? WeatherProviderKind.QWeather
             : WeatherProviderKind.OpenMeteo;
@@ -1639,7 +1643,7 @@ public partial class SettingsWindow : Window
         string qweatherKeyId = QWeatherKeyIdTextBox.Text.Trim();
         string qweatherPrivateKey = QWeatherPrivateKeyTextBox.Text.Trim();
 
-        if (weatherProvider == WeatherProviderKind.OpenMeteo)
+        if (weatherEnabled && weatherProvider == WeatherProviderKind.OpenMeteo)
         {
             if (!Uri.TryCreate(weatherApiUrl, UriKind.Absolute, out Uri? weatherUri)
                 || (weatherUri.Scheme != Uri.UriSchemeHttp
@@ -1650,7 +1654,7 @@ public partial class SettingsWindow : Window
                 return;
             }
         }
-        else
+        else if (weatherEnabled)
         {
             if (!QWeatherWeatherProvider.TryNormalizeApiHost(qweatherApiHost, out qweatherApiHost))
             {
@@ -1678,6 +1682,7 @@ public partial class SettingsWindow : Window
         }
 
         SettingsChanges changes = new(_settings);
+        bool rssNewsToolTipsChanged = _settings.ShowRssNewsToolTips != (RssNewsToolTipsToggle.IsChecked == true);
         bool startupChanged = _settings.AutoStartup != (AutoStartupCheckBox.IsChecked == true);
 
         // #1 颜色主题
@@ -1718,6 +1723,7 @@ public partial class SettingsWindow : Window
                 .Select(option => option.Name)
                 .ToList();
         }
+        _settings.WeatherEnabled = weatherEnabled;
         _settings.WeatherProvider = weatherProvider;
         _settings.WeatherApiUrl = weatherApiUrl;
         _settings.QWeatherApiHost = qweatherApiHost;
@@ -1736,10 +1742,10 @@ public partial class SettingsWindow : Window
                 Alias = item.Alias?.Trim() ?? ""
             })
             .ToList();
-        _settings.RssRefreshMinutes = RssNewsService.NormalizeRefreshMinutes(
-            RssRefreshCombo.SelectedIndex >= 0
-                ? RssRefreshValues[RssRefreshCombo.SelectedIndex]
-                : RssNewsService.DefaultRefreshMinutes);
+        _settings.ShowRssNewsToolTips = RssNewsToolTipsToggle.IsChecked == true;
+        _settings.RssRefreshMinutes = RssRefreshCombo.SelectedValue is int minutes
+            ? minutes
+            : RssNewsService.DefaultRefreshMinutes;
 
         _settings.ShowHistoryToday = ShowHistoryTodayCheckBox.IsChecked == true;
         _settings.HistoryCategories = new[]
@@ -1814,6 +1820,8 @@ public partial class SettingsWindow : Window
             App.RefreshWeatherSettings();
         if (changes.RssNews)
             App.RefreshRssNewsSettings();
+        if (rssNewsToolTipsChanged)
+            App.ApplyRssNewsToolTipSettings();
 
         if (closeWindow)
             Close();
@@ -1862,6 +1870,7 @@ public partial class SettingsWindow : Window
         }
         RefreshWeatherLocationList();
         NewWeatherCityTextBox.Text = "";
+        WeatherEnabledToggle.IsChecked = defaults.WeatherEnabled;
         WeatherProviderCombo.SelectedIndex =
             defaults.WeatherProvider == WeatherProviderKind.QWeather ? 1 : 0;
         WeatherApiUrlTextBox.Text = defaults.WeatherApiUrl;
@@ -1874,7 +1883,8 @@ public partial class SettingsWindow : Window
         WeatherRefreshCombo.SelectedIndex = Array.IndexOf(WeatherRefreshValues, defaults.WeatherRefreshMinutes);
         _rssSubscriptions.Clear();
         RefreshRssSubscriptionList();
-        RssRefreshCombo.SelectedIndex = Array.IndexOf(RssRefreshValues, defaults.RssRefreshMinutes);
+        RssRefreshCombo.SelectedValue = defaults.RssRefreshMinutes;
+        RssNewsToolTipsToggle.IsChecked = defaults.ShowRssNewsToolTips;
         NewRssUrlTextBox.Text = "";
         NewRssAliasTextBox.Text = "";
         ShowHistoryTodayCheckBox.IsChecked = defaults.ShowHistoryToday;

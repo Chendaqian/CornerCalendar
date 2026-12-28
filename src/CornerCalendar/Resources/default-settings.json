@@ -10,6 +10,7 @@
   "IcsRefreshMinutes": 120,
   "RssSubscriptions": [],
   "RssRefreshMinutes": 30,
+  "ShowRssNewsToolTips": true,
   "SenScheduleFeatureVisible": false,
   "SenScheduleEnabled": true,
   "ShowSenSchedule": true,
@@ -28,6 +29,7 @@
   "TaskbarClockFontSize": 12,
   "RunnerName": "icosahedron-frames",
   "ShowRunnerInTray": true,
+  "WeatherEnabled": true,
   "WeatherLocations": [
     "北京",
     "大连",

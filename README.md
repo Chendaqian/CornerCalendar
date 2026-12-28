@@ -26,9 +26,10 @@ CornerCalendar is a Windows calendar utility that replaces the taskbar calendar 
 - Four built-in ICS calendars from [YangH9/ChinaCalendar](https://github.com/YangH9/ChinaCalendar): legal holidays and makeup workdays, festivals and observances, solar terms, and lunar dates; all use local caching.
 - Daily auspicious and inauspicious activities are calculated with the MIT-licensed [6tail/lunar-csharp](https://github.com/6tail/lunar-csharp) library; ICS-provided values take priority when available.
 - ICS subscriptions parsed by [Ical.Net](https://github.com/ical-org/ical.net), including multiple subscriptions, aliases, refresh intervals, and event-color dots.
-- RSS 2.0, RSS 1.0 (RDF), and Atom news subscriptions. The main panel's news button opens a separate floating window; Settings → News accepts up to 20 HTTP(S) subscriptions with optional aliases and a 30/60/120/240-minute background refresh interval (30 minutes by default). The window merges sources by publication time and shows titles, plain-text summaries, and source names, with manual refresh and links to original articles. A failed source keeps its own last successful cache. Hiding the main panel does not hide the news window; exiting closes it and stops background refreshes.
+- RSS 2.0, RSS 1.0 (RDF), and Atom feeds. Click the news button to open or close the independent floating window. It stays open when you hide the calendar. Each article shows up to six lines of its summary when available. Hover anywhere on a news row to highlight it and preview the full headline, source, publication time, and plain-text summary. Open an article in your browser to mark it as read. Read headlines appear in gray. The combined view shows the latest 150 articles by publication time. Click a source to see its latest 60 articles.
+- Add up to 20 HTTP(S) feeds with optional aliases in Settings → News. Refresh manually or every 5, 10, 15, 30, 60, 120, or 240 minutes (default 30). Each download has a 15-second timeout. Failed feeds keep their last cached articles. Automatic refresh stops when there are no subscriptions.
 - Click a date to open a separate detail window showing lunar information, holidays, and that day's schedules.
-- Optional weather summary at the top of the calendar, with IP-based automatic location or manually configured cities. Multiple cities can be switched from the main panel. Weather is prefetched in the background, cached locally, and refreshed at a configurable 30/60/120/240-minute interval (120 minutes by default).
+- Weather is on by default. Turn it off in Settings → Weather and save to hide the weather card and analog clock and stop weather preloading and scheduled refreshes. Choose IP-based location or enter cities manually. Hover over the weather card to refresh it or use the side arrows to switch between configured cities. Weather is prefetched in the background, cached locally, and refreshed at a configurable 30/60/120/240-minute interval (120 minutes by default).
 - Animated tray runner inspired by [RunCat365](https://github.com/runcat-dev/RunCat365) with 40 bundled runners from [RunnerGallery](https://runcat-dev.github.io/RunnerGallery/): animation speed follows CPU load, dark themes are recolored automatically, and a settings tab previews and selects runners.
 - Automatic GitHub Release checks with Windows notification center reminders; click a notification to open its release page, or skip that version from the tray menu. The About page includes an automatic-check switch (on by default, checks once 30 seconds after startup) and manual checks.
 - Tray context menu, startup option, light/dark/follow-system themes, configurable font size, and settings/about/update pages.
@@ -94,7 +95,7 @@ CornerCalendar stores settings, calendar caches, RSS news cache, weather cache, 
 
 - `settings.json`: application settings.
 - `cache/`: ICS subscription cache files.
-- `rss-cache.json`: last successfully fetched RSS/Atom content for offline display and per-source fallback.
+- `rss-cache.json`: cached RSS/Atom articles and read links. The app removes a read link when it no longer appears in any cached feed.
 - `weather-cache.json`: locally cached weather results.
 - `error.log`: application error log.
 
@@ -104,7 +105,7 @@ Weather automatic location uses a public IP geolocation service. Manually config
 
 Settings → General provides a main window animation switch and separate opening and closing durations from 0 to 2000 milliseconds. Opening and closing both default to 600 ms. A value of 0 completes the transition immediately. Animations also follow the Windows animation effects setting.
 
-The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, RSS news subscriptions and refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. RSS subscriptions, aliases, and refresh frequency are under Settings → News and apply immediately after saving; refreshing with no subscriptions clears the local news cache. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
+The Settings window can configure theme, font size, startup behavior, user ICS subscriptions, ICS refresh frequency, RSS news subscriptions and refresh frequency, weather provider, weather locations, weather API URL, weather refresh frequency, display options, and the tray runner. RSS subscriptions, aliases, refresh frequency, and article hover previews are under Settings → News and apply immediately after saving. Removing all subscriptions and saving clears the news cache and read links. The weather provider can be Open-Meteo or QWeather; QWeather uses Ed25519 JWT authentication and requires an API host, developer ID, project ID, key ID, and PEM private key. The weather refresh frequency defaults to 120 minutes and can be changed to 30, 60, or 240 minutes.
 
 ## Project Layout
 

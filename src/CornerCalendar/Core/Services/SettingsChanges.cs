@@ -15,6 +15,7 @@ internal sealed class SettingsChanges(AppSettings settings)
         (settings.TaskbarClockTakeover, settings.TaskbarClockReplaceText, settings.TaskbarClockDisplayMode, settings.TaskbarClockFormat);
 
     private readonly Dictionary<string, TaskbarClockMonitorMode> _monitors = settings.TaskbarClockMonitorModes ?? [];
+    private readonly bool _weatherEnabled = settings.WeatherEnabled;
     private readonly WeatherProviderOptions _weather = WeatherProviderOptions.FromSettings(settings);
     private readonly int _weatherMinutes = settings.WeatherRefreshMinutes;
     private readonly List<string> _locations = settings.WeatherLocations ?? [];
@@ -41,7 +42,8 @@ internal sealed class SettingsChanges(AppSettings settings)
                 || settings.TaskbarClockMonitorModes.Any(entry =>
                     !_monitors.ContainsKey(entry.Key) && entry.Value != TaskbarClockMonitorMode.Custom)));
 
-    public bool Weather => _weather != WeatherProviderOptions.FromSettings(settings)
+    public bool Weather => _weatherEnabled != settings.WeatherEnabled
+        || _weather != WeatherProviderOptions.FromSettings(settings)
         || _weatherMinutes != settings.WeatherRefreshMinutes
         || !_locations.SequenceEqual(settings.WeatherLocations);
 

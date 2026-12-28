@@ -62,6 +62,22 @@ public class AppSettingsTests
     }
 
     // 与 AppSettings 内部序列化配置一致（枚举序列化为字符串）
+    [Fact]
+    public void WeatherDefaultsToEnabledAndPersistsDisabledState()
+    {
+        AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonOptions)!;
+        Assert.True(legacy.WeatherEnabled);
+        AppSettings settings = AppSettings.CreateDefaults();
+        Assert.True(settings.WeatherEnabled);
+
+        settings.WeatherEnabled = false;
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        AppSettings restored = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)!;
+
+        Assert.False(restored.WeatherEnabled);
+        Assert.Equal(settings.WeatherLocations, restored.WeatherLocations);
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         Converters = { new JsonStringEnumConverter() }
@@ -193,6 +209,8 @@ public class AppSettingsTests
         AppSettings legacy = JsonSerializer.Deserialize<AppSettings>("{}", JsonOptions)!;
         AppSettings defaults = AppSettings.CreateDefaults();
 
+        Assert.True(legacy.ShowRssNewsToolTips);
+        Assert.True(defaults.ShowRssNewsToolTips);
         Assert.Empty(legacy.RssSubscriptions);
         Assert.Equal(30, legacy.RssRefreshMinutes);
         Assert.Empty(defaults.RssSubscriptions);
@@ -205,6 +223,7 @@ public class AppSettingsTests
         AppSettings settings = new()
         {
             RssRefreshMinutes = 60,
+            ShowRssNewsToolTips = false,
             RssSubscriptions =
             [
                 new RssSubscription { Url = "https://example.com/rss.xml", Alias = "示例新闻" }
@@ -215,6 +234,7 @@ public class AppSettingsTests
         AppSettings restored = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)!;
 
         Assert.Equal(60, restored.RssRefreshMinutes);
+        Assert.False(restored.ShowRssNewsToolTips);
         RssSubscription subscription = Assert.Single(restored.RssSubscriptions);
         Assert.Equal("https://example.com/rss.xml", subscription.Url);
         Assert.Equal("示例新闻", subscription.Alias);

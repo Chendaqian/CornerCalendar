@@ -165,16 +165,9 @@ public partial class DayCell : UserControl
         bool isToday = day.IsToday;
         bool isSelected = cell.IsSelected;
 
-        // 今日实心圆、普通选中描边圆、今天+选中的同心环三者互斥，避免叠成两层实心蓝。
-        cell.TodayCircle.Visibility = isToday ? Visibility.Visible : Visibility.Collapsed;
-        cell.SelectedCircle.Visibility = isSelected && !isToday
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        cell.TodaySelectedRing.Visibility = isSelected && isToday
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        cell.TodayBackground.Visibility = isToday ? Visibility.Visible : Visibility.Collapsed;
+        cell.SelectionBorder.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
 
-        // 选中态优先于周末色：选中周六、周日时数字统一变品牌蓝，避免红字配蓝框。
         SetDayTextBrush(cell, day, isSelected);
         cell.DayText.FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal;
 
@@ -188,15 +181,13 @@ public partial class DayCell : UserControl
 
     private static void SetDayTextBrush(DayCell cell, CalendarDay day, bool isSelected)
     {
-        string resourceKey = day.IsToday
-            ? "TextOnAccentBrush"
-            : isSelected
-                ? "TodayAccentBrush"
-                : day.IsCurrentMonth
-                    ? day.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
-                        ? "WeekendTextBrush"
-                        : "TextPrimaryBrush"
-                    : "TextDisabledBrush";
+        string resourceKey = day.IsToday || isSelected
+            ? "TodayAccentBrush"
+            : day.IsCurrentMonth
+                ? day.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
+                    ? "WeekendTextBrush"
+                    : "TextPrimaryBrush"
+                : "TextDisabledBrush";
 
         // 必须使用动态资源，否则切换主题后代码设置的旧画刷会继续覆盖 XAML 主题。
         cell.DayText.SetResourceReference(TextBlock.ForegroundProperty, resourceKey);
